@@ -66,7 +66,8 @@ Regeln:
 - Refinement-Review, Code-Review und fehlgeschlagene Implementierungsläufe sind
   auf je 3 Runden begrenzt. Danach `eskaliert`.
 - Rundenzähler stehen als Marker im Kommentar der Fabrik:
-  `<!-- factory:step=<status> round=<n> -->`.
+  `<!-- factory:kind=<art> role=<rolle> run=<id> -->`. Die Runde ergibt sich aus
+  der Zahl der Kommentare gleicher Art und Rolle.
 - Bug-Issues tragen `typ:bug` und im Text `blockiert #<n>`. In `qs-blockiert`
   prüft der Tick, ob alle Bug-Issues, die das Ticket blockieren, geschlossen
   sind, und setzt dann `qs`.
@@ -175,8 +176,8 @@ Konsistenz:
 
 - Ein Tick zur Zeit, gesichert über eine Lock-Datei.
 - Status-Label wird zuletzt geschrieben. Ein abgebrochener Tick wird beim
-  nächsten Tick wiederholt. Doppelte Kommentare erkennt der Marker
-  `<!-- factory:run=<id> -->`.
+  nächsten Tick wiederholt. Ein Kommentar aus dem abgebrochenen Tick bleibt
+  stehen und zählt bei Rundenzählern mit.
 - Die alte Instanz wird erst nach erfolgreichem Health-Check der neuen ersetzt.
 - Worktrees werden nach `erledigt` oder `eskaliert` entfernt.
 
