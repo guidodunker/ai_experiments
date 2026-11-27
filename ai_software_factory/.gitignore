@@ -1,0 +1,16 @@
+node_modules/
+
+# Enthält Tokens. Nie committen.
+.env
+.env.*
+!.env.example
+
+# Laufzeitdaten der Fabrik
+work/
+runs.jsonl
+factory.log
+tick.lock
+# Eigenes Claude-Code-Verzeichnis der Sitzungen bei FACTORY_BACKEND=openrouter
+.claude-factory/
+
+.idea/
