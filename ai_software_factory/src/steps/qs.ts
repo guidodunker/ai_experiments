@@ -1,0 +1,160 @@
+import { readFileSync } from 'node:fs'
+import { z } from 'zod'
+import { runRole } from '../agents/role.ts'
+import type { RunSession } from '../agents/types.ts'
+import type { Deployer } from '../deploy/deployer.ts'
+import { countFactoryComments, withMarker } from '../github/markers.ts'
+import type { MergeResult, NewPullRequest } from '../github/types.ts'
+import { BUG_LABEL, renderSpec, withSpec } from '../issue.ts'
+import { statusLabel } from '../lifecycle.ts'
+import type { RunRecord } from '../runlog.ts'
+import { numbered } from '../text.ts'
+import type { E2e } from '../workspace/e2e.ts'
+import { qsBranchOf, type Worktrees } from '../workspace/worktree.ts'
+import { describeIssue } from './context.ts'
+import { redeploy } from './deploy.ts'
+import type { NewIssueAction, Outcome, StepHandler } from './types.ts'
+
+const INSTRUCTIONS = readFileSync(new URL('../agents/prompts/qs.md', import.meta.url), 'utf8')
+const ROLE = 'qs'
+
+export const MAX_QS_ROUNDS = 3
+
+const Failure = z.object({
+  title: z.string().min(1),
+  test: z.string().min(1),
+  description: z.string().min(1),
+  expected: z.string().min(1),
+  classification: z.enum(['bug', 'unclear', 'regression']),
+  relatedIssue: z.number().int().positive().optional(),
+})
+type Failure = z.infer<typeof Failure>
+
+export const QsOutput = z
+  .object({ passed: z.boolean(), summary: z.string().min(1), failures: z.array(Failure) })
+  .refine((o) => o.passed || o.failures.length > 0, { message: 'passed=false braucht failures' })
+
+export type QsDeps = {
+  session: RunSession
+  worktrees: Worktrees
+  e2e: E2e
+  deployer: Deployer
+  base: string
+  /** SHA von main zu Beginn des Ticks, für den ready-Marker der Bug-Issues */
+  productHead: string
+  /** PR des QS-Branches anlegen oder wiederverwenden und mergen, ohne Code-Review */
+  publish: (pr: NewPullRequest) => Promise<MergeResult>
+}
+
+function block(text: string): string {
+  return `\`\`\`\n${text.trim()}\n\`\`\``
+}
+
+function render(failures: Failure[]): string {
+  return numbered(failures.map((f) => `**${f.title}** (${f.classification}), \`${f.test}\`: ${f.description}`))
+}
+
+/** `bug` und `regression` bringen ihre Spezifikation mit und gehen direkt in die Umsetzung. */
+function bugIssue(parent: number, f: Failure, basis: string | undefined, head: string, runId: string): NewIssueAction {
+  const request = [
+    `blockiert #${parent}`,
+    ...(basis === undefined ? [] : [`Basis: \`${basis}\``]),
+    ...(f.classification === 'regression' && f.relatedIssue !== undefined ? [`Regression aus #${f.relatedIssue}`] : []),
+    '',
+    `Fehlschlagender E2E-Test: \`${f.test}\``,
+  ].join('\n')
+  const ready = f.classification !== 'unclear'
+  const marker = withMarker(
+    { kind: 'ready', role: ROLE, run: runId, base: head },
+    'Von der QS angelegt und spezifiziert, bereit zur Umsetzung.',
+  )
+  return {
+    title: `Bug: ${f.title}`,
+    body: withSpec(request, renderSpec(f.description, [f.expected])),
+    labels: [BUG_LABEL, statusLabel(ready ? 'ready-for-dev' : 'refinement')],
+    comments: ready ? [marker] : [],
+  }
+}
+
+export function createQsStep(deps: QsDeps): StepHandler {
+  return async (ctx) => {
+    const { issue } = ctx
+    const branch = qsBranchOf(issue.number)
+    const escalate = (reason: string, runs: RunRecord[]): Outcome => ({
+      status: 'eskaliert',
+      comments: [
+        withMarker(
+          { kind: 'escalated', role: ROLE, run: ctx.runId },
+          `${reason}\n\nZum Fortsetzen ein anderes Status-Label setzen.`,
+        ),
+      ],
+      runs,
+    })
+
+    if (!(await deps.deployer.ensureRunning())) return redeploy(deps.deployer, ctx.runId)
+
+    // Jede Runde beginnt bei main: Tests einer roten Runde kamen mit den Bugfixes dorthin.
+    await deps.worktrees.remove(branch)
+    const dir = await deps.worktrees.prepare(branch)
+    const setup = await deps.e2e.prepare(dir)
+    if (!setup.ok) return escalate(`QS-Umgebung nicht bereit, Schritt \`${setup.step}\`:\n\n${block(setup.output)}`, [])
+
+    const url = deps.deployer.url
+    const { output, run } = await runRole(deps.session, {
+      role: ROLE,
+      instructions: INSTRUCTIONS,
+      cwd: dir,
+      prompt: `Ticket #${issue.number}\n\n${describeIssue(issue, ctx.comments)}\n\nDie App läuft unter ${url}.`,
+      output: QsOutput,
+      env: { APP_URL: url },
+    })
+
+    const result = await deps.e2e.run(dir, url)
+    await deps.worktrees.commitAll(dir, `QS #${issue.number}: E2E-Tests`)
+    const ahead = await deps.worktrees.commitsAhead(dir)
+    if (ahead > 0) await deps.worktrees.push(dir, branch)
+    const pr = {
+      head: branch,
+      base: deps.base,
+      title: `QS #${issue.number}: E2E-Tests`,
+      body: `E2E-Tests zu #${issue.number}.\n\n${output.summary}`,
+    }
+
+    if (result.ok) {
+      if (ahead > 0) {
+        const merge = await deps.publish(pr)
+        if (!merge.merged) return escalate(`Merge von \`${branch}\` nicht möglich: ${merge.message}`, [run])
+      }
+      await deps.worktrees.remove(branch)
+      return {
+        status: 'erledigt',
+        close: true,
+        comments: [withMarker({ kind: 'qs-passed', role: ROLE, run: ctx.runId }, `QS bestanden.\n\n${output.summary}`)],
+        runs: [run],
+      }
+    }
+
+    if (output.failures.length === 0) {
+      return escalate(`E2E-Tests rot, die QS hat keinen Befund gemeldet:\n\n${block(result.output)}`, [run])
+    }
+    const round = countFactoryComments(ctx.comments, 'qs-failed', ROLE) + 1
+    if (round >= MAX_QS_ROUNDS) {
+      return escalate(`Nach ${MAX_QS_ROUNDS} QS-Runden nicht abgenommen:\n\n${render(output.failures)}`, [run])
+    }
+
+    const basis = ahead > 0 ? branch : undefined
+    const text =
+      `QS-Runde ${round} von ${MAX_QS_ROUNDS}: ${output.failures.length} Befund(e). ` +
+      `Das Ticket wartet auf die Bug-Issues.\n\n${render(output.failures)}\n\n${block(result.output)}`
+    return {
+      status: 'qs-blockiert',
+      comments: [withMarker({ kind: 'qs-failed', role: ROLE, run: ctx.runId }, text)],
+      ...(basis === undefined ? {} : { pr: { ...pr, comments: [] } }),
+      issues: output.failures.map((f) => bugIssue(issue.number, f, basis, deps.productHead, ctx.runId)),
+      runs: [run],
+    }
+  }
+}
+
+/** Für `erledigt`: Brach der Tick zwischen Status-Label und Schließen ab, ist das Issue noch offen. */
+export const closeDoneStep: StepHandler = async () => ({ status: 'erledigt', comments: [], runs: [], close: true })
