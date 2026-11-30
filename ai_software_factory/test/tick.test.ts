@@ -204,6 +204,35 @@ test('zweites ready-for-dev wartet, solange ein Ticket in Arbeit ist', async () 
   assert.ok(lines.some((l) => l.includes('#2: ready-for-dev, wartet (in Arbeit: #1).')))
 })
 
+test('neue Issues: vor dem Status-Label angelegt und kommentiert', async () => {
+  const handler: StepHandler = async () => ({
+    status: 'qs-blockiert',
+    comments: ['Befund'],
+    runs: [],
+    issues: [{ title: 'Bug: A', body: 'blockiert #1', labels: ['typ:bug', 'status:ready-for-dev'], comments: ['bereit'] }],
+  })
+  const { gh, deps, lines } = await setup([issue(1, ['status:qs'])], { qs: handler })
+  await runTick(deps)
+  assert.deepEqual(gh.calls, [
+    'addComment #1',
+    'ensureLabels typ:bug,status:ready-for-dev',
+    'createIssue #2 Bug: A',
+    'addComment #2',
+    'ensureLabels status:qs-blockiert',
+    'setLabels #1 status:qs-blockiert',
+  ])
+  assert.equal(gh.issues[1]?.comments[0]?.body, 'bereit')
+  assert.ok(lines.some((l) => l.includes('#1 qs → qs-blockiert, neue Issues: #2')))
+})
+
+test('close: Issue wird nach dem Status-Label geschlossen', async () => {
+  const handler: StepHandler = async () => ({ status: 'erledigt', comments: [], runs: [], close: true })
+  const { gh, deps } = await setup([issue(1, ['status:qs'])], { qs: handler })
+  await runTick(deps)
+  assert.deepEqual(gh.calls.slice(-2), ['setLabels #1 status:erledigt', 'closeIssue #1'])
+  assert.equal(gh.issues[0]?.closed, true)
+})
+
 test('unklares Status-Label: übersprungen', async () => {
   const { gh, deps, lines } = await setup([issue(1, ['status:quatsch'])], { neu: to('refinement-review') })
   await runTick(deps)
