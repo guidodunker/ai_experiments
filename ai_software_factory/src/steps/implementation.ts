@@ -4,6 +4,7 @@ import { runRole } from '../agents/role.ts'
 import type { RunSession } from '../agents/types.ts'
 import { countFactoryComments, lastMarker, withMarker } from '../github/markers.ts'
 import type { Comment } from '../github/types.ts'
+import { basisOf } from '../issue.ts'
 import type { RunRecord } from '../runlog.ts'
 import { branchOf, type Worktrees } from '../workspace/worktree.ts'
 import { describeIssue } from './context.ts'
@@ -41,7 +42,7 @@ export function createImplementationStep(deps: ImplementationDeps): StepHandler 
     }
 
     const branch = branchOf(issue.number)
-    const dir = await deps.worktrees.prepare(branch)
+    const dir = await deps.worktrees.prepare(branch, basisOf(issue.body))
     const { output, run } = await runRole(deps.session, {
       role: ROLE,
       instructions: INSTRUCTIONS,

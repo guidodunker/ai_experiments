@@ -109,6 +109,18 @@ test('keine Änderung gegenüber main: Runde zählt, kein Push', async () => {
   assert.equal(wt.calls.some((c) => c.startsWith('push')), false)
 })
 
+test('Bug-Issue mit Basis: Worktree ab dem QS-Branch', async () => {
+  const { handler, wt } = step([output])
+  const bugBody = withSpec('blockiert #1\nBasis: `factory/qs-1`', '### Beschreibung\nX\n\n### Akzeptanzkriterien\n1. Y')
+  await handler({
+    issue: issue(2, ['typ:bug', 'status:implementierung'], bugBody),
+    comments: [],
+    status: 'implementierung',
+    runId: 'r1',
+  })
+  assert.equal(wt.calls[0], 'prepare factory/issue-2 factory/qs-1')
+})
+
 test('Prompt enthält Spezifikation und Änderungswünsche aus dem Code-Review', async () => {
   const { handler, requests } = step([output])
   const changes = comment(withMarker({ kind: 'changes', role: 'code-reviewer', run: 'c1' }, '`src/a.ts:3` SQL ohne Parameter'))

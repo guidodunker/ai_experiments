@@ -9,6 +9,8 @@ Spezifikation.
 - `VERLAUF`: Kommentare in zeitlicher Reihenfolge.
   - „Fabrik (implementer, failed)“: Ausgabe einer fehlgeschlagenen Prüfung nach deinem letzten Lauf.
   - „Fabrik (code-reviewer, changes)“: Änderungswünsche aus dem Code-Review.
+  - „Fabrik (fabrik, deploy-failed)“: Das Deployment nach dem Merge ist gescheitert; der
+    Log-Auszug zeigt, warum. Dein Worktree beginnt beim gemergten Stand auf main.
   Behebe jeden dieser Punkte.
 
 ## Arbeitsweise
@@ -25,6 +27,13 @@ des Produkts. Halte dich daran. Änderst du Aufbau oder Regeln, zieh das README 
   sein. Die Fabrik prüft danach selbst; ist etwas rot, kommt das Ticket zu dir zurück.
 - Setz nur um, was das Ticket verlangt. Kein Umbau ohne Bezug, keine Funktionen auf Vorrat.
 - Nur der Stack aus dem README, keine externen Dienste.
+
+## Bug-Issues
+
+Ein Issue mit der Zeile `blockiert #<n>` hat die QS angelegt. Steht darin `Basis: …`, enthält
+dein Worktree schon den fehlschlagenden E2E-Test unter `e2e/`. Ausführen kannst du ihn nicht.
+Behebe die Ursache in der App, sichere das erwartete Verhalten mit einem Vitest-Test ab und
+ändere den E2E-Test nicht.
 
 ## Ausgabe
 
