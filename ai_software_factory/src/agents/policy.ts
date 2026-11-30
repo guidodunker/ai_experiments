@@ -60,9 +60,20 @@ const COMMANDS: Record<'write' | 'qs', { patterns: RegExp[]; hint: string }> = {
   },
 }
 
-function checkCommand(value: unknown, allowed: { patterns: RegExp[]; hint: string }): Decision {
-  const command = typeof value === 'string' ? value.trim() : ''
-  return allowed.patterns.some((pattern) => pattern.test(command)) ? ALLOW : { allow: false, reason: allowed.hint }
+const CD = /^cd\s+(?:"([^"]+)"|(\S+))\s*&&\s*/
+
+/** Agenten stellen oft `cd <Arbeitsverzeichnis> &&` voran; das ist harmlos, solange es genau dorthin geht. */
+function withoutCd(command: string, cwd: string): string | undefined {
+  const match = CD.exec(command)
+  if (match === null) return command
+  const target = match[1] ?? match[2] ?? ''
+  return relative(cwd, resolve(cwd, target)) === '' ? command.slice(match[0].length) : undefined
+}
+
+function checkCommand(value: unknown, allowed: { patterns: RegExp[]; hint: string }, cwd: string): Decision {
+  const command = withoutCd(typeof value === 'string' ? value.trim() : '', cwd)
+  if (command !== undefined && allowed.patterns.some((pattern) => pattern.test(command))) return ALLOW
+  return { allow: false, reason: allowed.hint }
 }
 
 /** Was hier nicht erlaubt wird, ist verboten. */
@@ -85,7 +96,7 @@ export function decide(tool: string, input: Record<string, unknown>, ctx: Policy
       if (ctx.mode === 'qs') return checkE2e(ctx.cwd, input.file_path)
       return forbidden(tool)
     case 'Bash':
-      return ctx.mode === 'read' ? forbidden(tool) : checkCommand(input.command, COMMANDS[ctx.mode])
+      return ctx.mode === 'read' ? forbidden(tool) : checkCommand(input.command, COMMANDS[ctx.mode], ctx.cwd)
     case 'StructuredOutput':
       // Über dieses Tool liefert die Sitzung ihr Ergebnis nach `outputFormat`.
       return ALLOW

@@ -66,7 +66,7 @@ test('run: Playwright mit APP_URL', async () => {
   const fake = fakeNpm()
   assert.deepEqual(await e2eTools(TEMPLATE, fake.npm).run(dir, 'http://127.0.0.1:3100'), { ok: true })
   assert.deepEqual(fake.calls, [
-    { args: 'exec -- playwright test --reporter=line', env: { APP_URL: 'http://127.0.0.1:3100' } },
+    { args: 'exec -- playwright test --reporter=line', env: { APP_URL: 'http://127.0.0.1:3100', FORCE_COLOR: '0' } },
   ])
 })
 

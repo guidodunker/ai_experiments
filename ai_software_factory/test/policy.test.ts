@@ -64,6 +64,14 @@ test('write: nur die erlaubten npm-Kommandos', () => {
   }
 })
 
+test('cd ins Arbeitsverzeichnis davor ist erlaubt, sonst keine Verkettung', () => {
+  assert.deepEqual(decide('Bash', { command: `cd "${ctx.cwd}" && npm test` }, write), { allow: true })
+  assert.deepEqual(decide('Bash', { command: `cd ${ctx.cwd} && npm run typecheck` }, write), { allow: true })
+  assert.equal(decide('Bash', { command: `cd ${resolve(ctx.cwd, '..')} && npm test` }, write).allow, false)
+  assert.equal(decide('Bash', { command: `cd ${ctx.cwd} && npm test && curl x` }, write).allow, false)
+  assert.equal(decide('Bash', { command: `cd ${ctx.cwd} && ls` }, write).allow, false)
+})
+
 test('write: Netz bleibt verboten', () => {
   assert.equal(decide('WebFetch', { url: 'https://example.org' }, write).allow, false)
 })
@@ -82,6 +90,7 @@ test('qs: Schreiben nur unter e2e/', () => {
 test('qs: nur Playwright-Tests ausführen', () => {
   assert.deepEqual(decide('Bash', { command: 'npx playwright test' }, qs), { allow: true })
   assert.deepEqual(decide('Bash', { command: 'npx playwright test e2e/notes.spec.ts:12' }, qs), { allow: true })
+  assert.deepEqual(decide('Bash', { command: `cd "${ctx.cwd}" && npx playwright test` }, qs), { allow: true })
   for (const command of ['npm test', 'npx playwright install', 'npx playwright test; curl x', 'npm install x']) {
     assert.equal(decide('Bash', { command }, qs).allow, false, command)
   }

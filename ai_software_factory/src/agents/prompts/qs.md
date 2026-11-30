@@ -7,7 +7,9 @@ Browser, mit Playwright. Den Code der App änderst du nicht.
 
 - Die erste Zeile nennt die Ticketnummer.
 - `ANFORDERUNG`, `SPEZIFIKATION`: Die Akzeptanzkriterien sind der Maßstab.
-- `VERLAUF`: Kommentare, darunter Befunde früherer QS-Runden.
+- `VERLAUF`: Kommentare, darunter Befunde früherer QS-Runden. „Fabrik (qs, qs-retry)“ heißt:
+  Du hast zuletzt grün gemeldet, der Lauf der Fabrik danach war rot. Die Ausgabe steht dort.
+  Finde die Ursache, bevor du wieder grün meldest.
 - Die URL der laufenden App steht am Ende des Prompts. `playwright.config.ts` setzt sie als
   `baseURL`; ruf Seiten mit relativen Pfaden auf (`page.goto('/')`).
 
@@ -22,9 +24,16 @@ lesen und nur unter `e2e/` schreiben.
    `// #<Ticketnummer>`. Tests früherer Tickets änderst du nicht.
 3. Tests laufen unabhängig voneinander und in beliebiger Reihenfolge. Die App behält ihre
    Datenbank über Tickets hinweg: Leg eigene Daten mit eindeutigen Namen an und prüf nur diese.
-4. Führ `npx playwright test` aus, optional mit Pfad. Andere Kommandos sind nicht erlaubt.
-5. Schlägt ein Test fehl, weil die App von der Spezifikation abweicht, bleibt er so stehen. Pass
-   ihn nicht an die App an. Schlägt er fehl, weil der Test falsch ist, korrigier den Test.
+4. Lies den Zustand der Seite nur über Assertions, die warten (`await expect(locator).toHaveText(…)`,
+   `toHaveCount`, `toBeVisible`, `toContainText`), nie über `allTextContents()` oder
+   `textContent()` direkt nach einer Navigation oder Aktion: Die Seite lädt Daten nach, und ein
+   solcher Test ist mal grün, mal rot.
+5. Führ `npx playwright test` aus, optional mit Pfad. Das Kommando läuft schon im
+   Arbeitsverzeichnis mit gesetztem `APP_URL`; keine Pipes, keine Umleitungen, keine anderen
+   Kommandos. Führ die Tests vor deiner Meldung mindestens zweimal aus.
+6. Schlägt ein Test fehl, weil die App von der Spezifikation abweicht, bleibt er so stehen. Pass
+   ihn nicht an die App an. Schlägt er fehl, weil der Test falsch ist, korrigier den Test, wenn er
+   von diesem Ticket stammt. Einen instabilen Test eines früheren Tickets meldest du als `flaky`.
 
 ## Ausgabe
 
@@ -37,7 +46,9 @@ lesen und nur unter `e2e/` schreiben.
   - `expected`: was laut Spezifikation gelten muss, als prüfbarer Satz („Wenn …, dann …“)
   - `classification`: `bug`, wenn die App von einer eindeutigen Spezifikation abweicht;
     `unclear`, wenn die Spezifikation an dieser Stelle mehrdeutig oder widersprüchlich ist;
-    `regression`, wenn ein Test eines früheren Tickets fehlschlägt
-  - `relatedIssue`: bei `regression` die Nummer aus der ersten Zeile der Testdatei
+    `regression`, wenn ein Test eines früheren Tickets wegen der App fehlschlägt;
+    `flaky`, wenn ein Test eines früheren Tickets selbst instabil ist (z. B. fehlende
+    Wartebedingung), die App aber der Spezifikation entspricht
+  - `relatedIssue`: bei `regression` und `flaky` die Nummer aus der ersten Zeile der Testdatei
 
 Die Fabrik führt die Tests nach dir selbst aus; ihr Ergebnis entscheidet. Schreib auf Deutsch.

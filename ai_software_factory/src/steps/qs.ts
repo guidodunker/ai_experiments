@@ -25,7 +25,7 @@ const Failure = z.object({
   test: z.string().min(1),
   description: z.string().min(1),
   expected: z.string().min(1),
-  classification: z.enum(['bug', 'unclear', 'regression']),
+  classification: z.enum(['bug', 'unclear', 'regression', 'flaky']),
   relatedIssue: z.number().int().positive().optional(),
 })
 type Failure = z.infer<typeof Failure>
@@ -54,12 +54,19 @@ function render(failures: Failure[]): string {
   return numbered(failures.map((f) => `**${f.title}** (${f.classification}), \`${f.test}\`: ${f.description}`))
 }
 
-/** `bug` und `regression` bringen ihre Spezifikation mit und gehen direkt in die Umsetzung. */
+function origin(f: Failure): string[] {
+  const from = f.relatedIssue === undefined ? '' : ` aus #${f.relatedIssue}`
+  if (f.classification === 'flaky') return [`Instabiler E2E-Test${from}`]
+  if (f.classification === 'regression' && from !== '') return [`Regression${from}`]
+  return []
+}
+
+/** Nur `unclear` braucht das Refinement; alle anderen bringen ihre Spezifikation mit. */
 function bugIssue(parent: number, f: Failure, basis: string | undefined, head: string, runId: string): NewIssueAction {
   const request = [
     `blockiert #${parent}`,
     ...(basis === undefined ? [] : [`Basis: \`${basis}\``]),
-    ...(f.classification === 'regression' && f.relatedIssue !== undefined ? [`Regression aus #${f.relatedIssue}`] : []),
+    ...origin(f),
     '',
     `Fehlschlagender E2E-Test: \`${f.test}\``,
   ].join('\n')
@@ -134,10 +141,15 @@ export function createQsStep(deps: QsDeps): StepHandler {
       }
     }
 
+    const round =
+      countFactoryComments(ctx.comments, 'qs-failed', ROLE) + countFactoryComments(ctx.comments, 'qs-retry', ROLE) + 1
     if (output.failures.length === 0) {
-      return escalate(`E2E-Tests rot, die QS hat keinen Befund gemeldet:\n\n${block(result.output)}`, [run])
+      const reason = `Die QS meldete grün, der Lauf der Fabrik ist rot:\n\n${block(result.output)}`
+      if (round >= MAX_QS_ROUNDS) return escalate(`Nach ${MAX_QS_ROUNDS} QS-Runden nicht abgenommen. ${reason}`, [run])
+      // Meist ein instabiler Test; die nächste Runde sieht diese Ausgabe im Verlauf und stuft ein.
+      const text = `QS-Runde ${round} von ${MAX_QS_ROUNDS}: ${reason}\n\nDie nächste QS-Runde prüft die Ursache.`
+      return { status: 'qs', comments: [withMarker({ kind: 'qs-retry', role: ROLE, run: ctx.runId }, text)], runs: [run] }
     }
-    const round = countFactoryComments(ctx.comments, 'qs-failed', ROLE) + 1
     if (round >= MAX_QS_ROUNDS) {
       return escalate(`Nach ${MAX_QS_ROUNDS} QS-Runden nicht abgenommen:\n\n${render(output.failures)}`, [run])
     }

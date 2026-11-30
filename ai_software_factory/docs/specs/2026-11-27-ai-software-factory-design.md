@@ -148,7 +148,10 @@ Folgestatus je Ergebnis:
 - QS: `passed` → E2E-PR mergen, `erledigt`, Issue schließen. Bei Fehlschlägen
   → `qs-blockiert`, je Fehlschlag ein Bug-Issue: `bug` → `ready-for-dev`,
   `unclear` → `refinement`, `regression` → `ready-for-dev` mit Link auf das
-  frühere Ticket. Nach 3 roten QS-Runden `eskaliert`.
+  frühere Ticket, `flaky` (instabiler Test eines früheren Tickets) → `ready-for-dev`,
+  der Bugfix korrigiert den Test. Meldet die QS grün, ist der Lauf der Fabrik aber
+  rot, bleibt das Ticket in `qs`; die nächste Runde sieht die Ausgabe der Fabrik.
+  Nach 3 QS-Runden `eskaliert`.
 
 ## Datenfluss eines Ticks
 

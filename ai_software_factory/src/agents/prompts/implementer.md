@@ -35,6 +35,12 @@ dein Worktree schon den fehlschlagenden E2E-Test unter `e2e/`. Ausführen kannst
 Behebe die Ursache in der App, sichere das erwartete Verhalten mit einem Vitest-Test ab und
 ändere den E2E-Test nicht.
 
+Ausnahme: Steht im Issue `Instabiler E2E-Test`, ist der Test selbst fehlerhaft, die App nicht.
+Dann korrigierst du nur diesen Test unter `e2e/`: Zustand der Seite nur über Assertions lesen,
+die warten (`await expect(locator).toHaveText(…)`, `toHaveCount`, `toBeVisible`).
+
+Alle Kommandos laufen schon im Arbeitsverzeichnis; keine Pipes und keine Umleitungen.
+
 ## Ausgabe
 
 - `summary`: was du geändert hast, in wenigen Sätzen auf Deutsch. Es steht in der

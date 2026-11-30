@@ -65,7 +65,9 @@ export function e2eTools(templateDir: string, npm: Npm = realNpm()): E2e {
       return steps(dir, list)
     },
     async run(dir, appUrl) {
-      return steps(dir, [['e2e', ['exec', '--', 'playwright', 'test', '--reporter=line']]], { APP_URL: appUrl })
+      // Ohne FORCE_COLOR=0 stehen Farb- und Cursor-Steuerzeichen in der Ausgabe, die als Kommentar nach GitHub geht.
+      const env = { APP_URL: appUrl, FORCE_COLOR: '0' }
+      return steps(dir, [['e2e', ['exec', '--', 'playwright', 'test', '--reporter=line']]], env)
     },
   }
 }

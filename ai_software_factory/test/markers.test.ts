@@ -83,7 +83,7 @@ test('lastMarker: letzter vertrauenswürdiger Marker einer Art', () => {
 })
 
 test('Arten für Deployment und QS, auch mit Bindestrich', () => {
-  for (const kind of ['deployed', 'deploy-failed', 'redeploy', 'qs-passed', 'qs-failed', 'unblocked'] as const) {
+  for (const kind of ['deployed', 'deploy-failed', 'redeploy', 'qs-passed', 'qs-failed', 'qs-retry', 'unblocked'] as const) {
     assert.equal(markerOf(withMarker({ kind, role: 'fabrik', run: '1' }, 'x'))?.kind, kind)
   }
 })

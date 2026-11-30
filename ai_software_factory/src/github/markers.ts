@@ -17,6 +17,7 @@ export const COMMENT_KINDS = [
   'redeploy',
   'qs-passed',
   'qs-failed',
+  'qs-retry',
   'unblocked',
 ] as const
 export type CommentKind = (typeof COMMENT_KINDS)[number]

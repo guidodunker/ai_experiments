@@ -143,12 +143,34 @@ test('rot, regression ohne neue Tests: Verweis auf das frühere Ticket, keine Ba
   assert.equal(outcome.pr, undefined)
 })
 
-test('rot ohne Befund der QS: eskaliert mit Ausgabe', async () => {
+test('rot ohne Befund der QS: neue QS-Runde mit der Ausgabe der Fabrik', async () => {
   const { handler } = step([passed], { runs: [{ ok: false, step: 'e2e', output: 'Timeout 30000ms' }] })
   const outcome = await handler(ctx())
-  assert.equal(outcome.status, 'eskaliert')
+  assert.equal(outcome.status, 'qs')
+  assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'qs-retry')
+  assert.match(outcome.comments[0] ?? '', new RegExp(`QS-Runde 1 von ${MAX_QS_ROUNDS}`))
   assert.match(outcome.comments[0] ?? '', /Timeout 30000ms/)
   assert.equal(outcome.issues, undefined)
+  assert.equal(outcome.pr, undefined)
+})
+
+test('rot ohne Befund in der letzten Runde: eskaliert, auch gemischt mit roten Runden', async () => {
+  const previous = [
+    comment(withMarker({ kind: 'qs-retry', role: 'qs', run: 'q1' }, 'x')),
+    comment(withMarker({ kind: 'qs-failed', role: 'qs', run: 'q2' }, 'x')),
+  ]
+  const { handler } = step([passed], { runs: [red] })
+  const outcome = await handler(ctx(previous))
+  assert.equal(outcome.status, 'eskaliert')
+})
+
+test('flaky: Bug-Issue gegen den instabilen Test, direkt in die Umsetzung', async () => {
+  const flaky = { ...bug, title: 'AK5 liest die Liste ohne zu warten', classification: 'flaky', relatedIssue: 1 }
+  const { handler } = step([{ ...failed, failures: [flaky] }], { runs: [red], ahead: 0 })
+  const [created] = (await handler(ctx())).issues ?? []
+  assert.match(created?.body ?? '', /^Instabiler E2E-Test aus #1$/m)
+  assert.deepEqual(created?.labels, ['typ:bug', 'status:ready-for-dev'])
+  assert.equal(markerOf(created?.comments[0] ?? '')?.kind, 'ready')
 })
 
 test('rot in der letzten Runde: eskaliert statt neuer Bug-Issues', async () => {

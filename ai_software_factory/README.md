@@ -45,7 +45,7 @@ du als Kommentar, der nächste Tick nimmt die Antwort auf.
 | `code-review` | Fabrik prüft erneut, Code-Reviewer liest den Diff: Squash-Merge oder Änderungswünsche in PR und Issue. Nach 3 Runden `eskaliert`. |
 | `merged` | Baut `main`, Probestart auf Port + 1, ersetzt dann die laufende App. Fehlschlag: alte Version läuft weiter, zurück in `implementierung`, nach 3 Fehlschlägen `eskaliert`. |
 | `deployed` | Läuft die App, weiter in die QS, sonst neu deployen |
-| `qs` | QS schreibt Playwright-Tests unter `e2e/`, die Fabrik führt sie aus. Grün: Tests nach `main`, Issue `erledigt` und geschlossen. Rot: je Befund ein Bug-Issue (`typ:bug`), Ticket `qs-blockiert`. Nach 3 roten Runden `eskaliert`. |
+| `qs` | QS schreibt Playwright-Tests unter `e2e/`, die Fabrik führt sie aus. Grün: Tests nach `main`, Issue `erledigt` und geschlossen. Rot: je Befund ein Bug-Issue (`typ:bug`), Ticket `qs-blockiert`. Rot ohne Befund der QS (meist ein instabiler Test): neue Runde, die die Ausgabe der Fabrik sieht. Nach 3 Runden `eskaliert`. |
 | `qs-blockiert` | wartet, bis alle Bug-Issues mit `blockiert #<n>` geschlossen sind, dann zurück in die QS |
 | `erledigt` | Ende. Das Issue ist geschlossen. |
 | `eskaliert` | Die Fabrik kommt nicht weiter. Grund im letzten Kommentar. Fortsetzen: Status-Label von Hand ändern. |
