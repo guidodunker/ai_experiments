@@ -63,9 +63,10 @@ Regeln:
 - `wartet-auf-antwort` → `refinement`, sobald nach der letzten Frage der Fabrik
   ein Kommentar eines Menschen vorliegt. Kommentare der Fabrik tragen einen
   Marker und zählen nicht.
-- Höchstens ein Ticket ist in Arbeit (`implementierung`, `code-review`, ab Plan 3
-  auch `merged`, `deployed`, `qs`). Ein `ready-for-dev`-Ticket startet nur, wenn
-  keines in Arbeit ist, das älteste zuerst.
+- Höchstens ein Ticket ist in Arbeit (`implementierung`, `code-review`, `merged`,
+  `deployed`, `qs`, und `qs-blockiert`, sobald kein offenes Bug-Issue es mehr
+  blockiert). Ein `ready-for-dev`-Ticket startet nur, wenn keines in Arbeit ist:
+  Bug-Issues zuerst, sonst das älteste.
 - Das Ready-Urteil trägt den Stand von `main` im Marker (`base=<sha>`). Weicht
   `main` beim Start davon ab, geht das Ticket zurück in `refinement-review`
   (`ready-for-dev → refinement-review`).
@@ -80,6 +81,12 @@ Regeln:
 - Eine Regression in einem früheren Ticket führt zu einem Bug-Issue, das das
   frühere Ticket verlinkt. Das aktuelle Ticket geht trotzdem auf
   `qs-blockiert`.
+- Die QS legt Bug-Issues mit `blockiert #<n>`, `Basis: factory/qs-<n>` (wenn sie
+  Tests geschrieben hat) und Spezifikation an. `bug` und `regression` tragen einen
+  `ready`-Marker mit `base` und gehen ohne Refinement in die Umsetzung.
+- Zusätzliche Übergänge: `merged → eskaliert` nach 3 gescheiterten Deployments,
+  `deployed → merged` und `qs → merged`, wenn die App nicht läuft und nicht neu
+  startet.
 
 ## Bausteine
 
@@ -141,7 +148,7 @@ Folgestatus je Ergebnis:
 - QS: `passed` → E2E-PR mergen, `erledigt`, Issue schließen. Bei Fehlschlägen
   → `qs-blockiert`, je Fehlschlag ein Bug-Issue: `bug` → `ready-for-dev`,
   `unclear` → `refinement`, `regression` → `ready-for-dev` mit Link auf das
-  frühere Ticket.
+  frühere Ticket. Nach 3 roten QS-Runden `eskaliert`.
 
 ## Datenfluss eines Ticks
 
@@ -186,9 +193,18 @@ Konsistenz:
 - Status-Label wird zuletzt geschrieben. Ein abgebrochener Tick wird beim
   nächsten Tick wiederholt. Ein Kommentar aus dem abgebrochenen Tick bleibt
   stehen und zählt bei Rundenzählern mit.
-- Die alte Instanz wird erst nach erfolgreichem Health-Check der neuen ersetzt.
-- Der Worktree eines Tickets wird nach dem Merge entfernt. Braucht ein späterer
-  Schritt ihn wieder, entsteht er neu aus dem Remote-Branch.
+- Die alte Instanz wird erst nach erfolgreichem Health-Check der neuen ersetzt:
+  Release je Stand unter `work/deploy/releases/`, Probestart auf
+  `FACTORY_APP_PORT + 1`, danach Stopp der alten und Start der neuen Instanz auf
+  dem festen Port. Scheitert dieser Start, startet die alte Version wieder.
+  Gestoppt wird nur, wenn der Port antwortet, weil die gespeicherte PID nach einem
+  Neustart einem fremden Prozess gehören kann.
+- Der Worktree eines Tickets wird nach dem Merge entfernt, samt entferntem Branch.
+  Ein späterer Fix beginnt bei `main`. Jede QS-Runde beginnt mit einem frischen
+  `factory/qs-<n>` ab `main`; das Löschen des alten Branches schließt den offenen
+  QS-PR.
+- Bricht ein Tick zwischen Status-Label und Schließen ab, schließt der nächste
+  Tick das `erledigt`-Issue.
 
 Sicherheit:
 
