@@ -1,13 +1,16 @@
 import { z } from 'zod'
 import type { RunRecord } from '../runlog.ts'
 import { InvalidOutputError, LimitError } from './errors.ts'
+import type { Mode } from './policy.ts'
 import type { RunSession } from './types.ts'
 
-export type Role = 'refiner' | 'refinement-reviewer'
+export type Role = 'refiner' | 'refinement-reviewer' | 'implementer' | 'code-reviewer'
 
-export const ROLE_LIMITS: Record<Role, { maxTurns: number; maxBudgetUsd: number }> = {
-  refiner: { maxTurns: 30, maxBudgetUsd: 1 },
-  'refinement-reviewer': { maxTurns: 20, maxBudgetUsd: 0.5 },
+export const ROLE_LIMITS: Record<Role, { mode: Mode; maxTurns: number; maxBudgetUsd: number }> = {
+  refiner: { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
+  'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 0.5 },
+  implementer: { mode: 'write', maxTurns: 100, maxBudgetUsd: 3 },
+  'code-reviewer': { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
 }
 
 export type RoleRequest<T> = {
@@ -38,7 +41,6 @@ export async function runRole<T>(session: RunSession, request: RoleRequest<T>): 
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     try {
       const result = await session({
-        mode: 'read',
         cwd: request.cwd,
         instructions: request.instructions,
         prompt: request.prompt,

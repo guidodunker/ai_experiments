@@ -12,6 +12,7 @@ export type SessionConfig = {
 
 const TOOLS: Record<Mode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
+  write: ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
 }
 
 const LIMITS = new Set(['error_max_turns', 'error_max_budget_usd'])

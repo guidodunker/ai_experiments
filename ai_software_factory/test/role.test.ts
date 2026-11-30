@@ -56,3 +56,12 @@ test('LimitError wird mit Rolle weitergereicht, ohne Retry', async () => {
   })
   assert.equal(requests.length, 1)
 })
+
+test('implementer läuft im Modus write, code-reviewer im Modus read', async () => {
+  const { session, requests } = fakeSession([{ answer: 'a' }, { answer: 'b' }])
+  await runRole(session, { ...request, role: 'implementer' })
+  await runRole(session, { ...request, role: 'code-reviewer' })
+  assert.equal(requests[0]?.mode, 'write')
+  assert.equal(requests[0]?.maxBudgetUsd, ROLE_LIMITS.implementer.maxBudgetUsd)
+  assert.equal(requests[1]?.mode, 'read')
+})

@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 
-/** Plan 1 kennt nur lesende Rollen. */
-export type Mode = 'read'
+/** `read`: Refiner, Reviewer. `write`: Implementierer im Worktree. */
+export type Mode = 'read' | 'write'
 export type PolicyContext = { mode: Mode; cwd: string }
 export type Decision = { allow: true } | { allow: false; reason: string }
 
@@ -26,6 +26,32 @@ function checkPath(root: string, value: unknown, optional: boolean): Decision {
   return isInside(root, value) ? ALLOW : { allow: false, reason: `${value} liegt außerhalb des Arbeitsverzeichnisses.` }
 }
 
+function checkWrite(root: string, value: unknown): Decision {
+  const inside = checkPath(root, value, false)
+  if (!inside.allow) return inside
+  const first = relative(root, resolve(root, value as string)).split(/[\\/]/)[0]
+  return first === '.git' ? { allow: false, reason: 'Im .git-Verzeichnis wird nichts geschrieben.' } : ALLOW
+}
+
+/**
+ * Wörtlich zu vergleichende Kommandos. Die Muster lassen keine Shell-Zeichen zu, also keine
+ * Verkettung; git bleibt dem Handler vorbehalten.
+ */
+const COMMANDS = [
+  /^npm (test|ci|install|run build|run typecheck)$/,
+  /^npm test -- [\w./-]+$/,
+  /^npm install( (-D|--save-dev))?( (@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~-]+)?)+$/,
+]
+
+function checkCommand(value: unknown): Decision {
+  const command = typeof value === 'string' ? value.trim() : ''
+  if (COMMANDS.some((pattern) => pattern.test(command))) return ALLOW
+  return {
+    allow: false,
+    reason: 'Erlaubt sind nur: npm test [-- <pfad>], npm run typecheck, npm run build, npm ci, npm install [-D] <paket>…',
+  }
+}
+
 /** Was hier nicht erlaubt wird, ist verboten. */
 export function decide(tool: string, input: Record<string, unknown>, ctx: PolicyContext): Decision {
   switch (tool) {
@@ -40,6 +66,11 @@ export function decide(tool: string, input: Record<string, unknown>, ctx: Policy
       }
       return checkPath(ctx.cwd, input.path, true)
     }
+    case 'Write':
+    case 'Edit':
+      return ctx.mode === 'write' ? checkWrite(ctx.cwd, input.file_path) : forbidden(tool)
+    case 'Bash':
+      return ctx.mode === 'write' ? checkCommand(input.command) : forbidden(tool)
     case 'StructuredOutput':
       // Über dieses Tool liefert die Sitzung ihr Ergebnis nach `outputFormat`.
       return ALLOW
