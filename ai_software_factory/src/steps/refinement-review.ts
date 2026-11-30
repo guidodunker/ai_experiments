@@ -24,7 +24,8 @@ export const ReviewerOutput = z
   .refine((o) => o.verdict !== 'revise' || o.findings.length > 0, { message: 'revise braucht findings' })
   .refine((o) => o.verdict !== 'ask' || o.questions.length > 0, { message: 'ask braucht questions' })
 
-export type RefinementReviewDeps = { session: RunSession; cwd: string; definitionOfReady: string }
+/** `productHead`: SHA von main beim Review, landet im ready-Marker */
+export type RefinementReviewDeps = { session: RunSession; cwd: string; definitionOfReady: string; productHead: string }
 
 export function createRefinementReviewStep(deps: RefinementReviewDeps): StepHandler {
   return async (ctx) => {
@@ -49,7 +50,12 @@ export function createRefinementReviewStep(deps: RefinementReviewDeps): StepHand
     switch (output.verdict) {
       case 'ready': {
         const hints = output.findings.length > 0 ? `\n\nHinweise:\n${numbered(output.findings)}` : ''
-        return reply('ready-for-dev', 'ready', `Definition of Ready erfüllt. Bereit für die Umsetzung.${hints}`, [run])
+        const marker = { kind: 'ready' as const, role: ROLE, run: ctx.runId, base: deps.productHead }
+        return {
+          status: 'ready-for-dev',
+          comments: [withMarker(marker, `Definition of Ready erfüllt. Bereit für die Umsetzung.${hints}`)],
+          runs: [run],
+        }
       }
       case 'ask':
         return reply(

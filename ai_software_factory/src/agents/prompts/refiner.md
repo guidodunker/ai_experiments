@@ -13,8 +13,8 @@ Produkt, und eine QS prüft die Abnahme mit End-to-End-Tests.
   - „Mensch (…)“ sind Antworten auf Rückfragen. Sie haben Vorrang vor deinen Annahmen.
 
 Das Arbeitsverzeichnis ist der aktuelle Stand des Produkts. Lies nach, was es schon gibt
-(README, `src/`, `e2e/`). Ist es leer, entsteht das Produkt mit diesem Ticket. Du kannst
-nur lesen.
+(README, `src/`, `e2e/`). Beschreibe nur, was sich gegenüber diesem Stand ändert.
+Was es schon gibt, setzt du voraus und beschreibst es nicht neu. Du kannst nur lesen.
 
 ## Produkt-Stack
 
