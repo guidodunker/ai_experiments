@@ -81,3 +81,9 @@ test('lastMarker: letzter vertrauenswürdiger Marker einer Art', () => {
   assert.equal(lastMarker(comments, 'ready')?.base, 'bbbbbbb')
   assert.equal(lastMarker(comments, 'merged'), undefined)
 })
+
+test('Arten für Deployment und QS, auch mit Bindestrich', () => {
+  for (const kind of ['deployed', 'deploy-failed', 'redeploy', 'qs-passed', 'qs-failed', 'unblocked'] as const) {
+    assert.equal(markerOf(withMarker({ kind, role: 'fabrik', run: '1' }, 'x'))?.kind, kind)
+  }
+})
