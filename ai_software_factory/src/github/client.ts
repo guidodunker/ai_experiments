@@ -24,6 +24,7 @@ type RawComment = {
   user: { login: string } | null
   author_association?: string
 }
+type RawPull = { number: number; html_url: string }
 
 function toIssue(raw: RawIssue): Issue {
   return {
@@ -103,6 +104,8 @@ export function githubClient(token: string, repo: string, options: ClientOptions
   }
 
   const issuePath = (number: number) => `/repos/${repo}/issues/${number}`
+  const owner = repo.split('/')[0] ?? ''
+  const toPull = (raw: RawPull) => ({ number: raw.number, url: raw.html_url })
 
   return {
     repo,
@@ -141,6 +144,22 @@ export function githubClient(token: string, repo: string, options: ClientOptions
     },
     async setLabels(number, labels) {
       await call('PUT', `${issuePath(number)}/labels`, { labels })
+    },
+    async findPullRequest(head) {
+      const query = encodeURIComponent(`${owner}:${head}`)
+      const response = await call('GET', `/repos/${repo}/pulls?state=open&head=${query}`)
+      const [first] = (await response.json()) as RawPull[]
+      return first === undefined ? undefined : toPull(first)
+    },
+    async createPullRequest(pr) {
+      const response = await call('POST', `/repos/${repo}/pulls`, pr)
+      return toPull((await response.json()) as RawPull)
+    },
+    async mergePullRequest(number, title) {
+      const body = { merge_method: 'squash', commit_title: title }
+      const response = await call('PUT', `/repos/${repo}/pulls/${number}/merge`, body, [405, 409])
+      if (response.ok) return { merged: true, message: '' }
+      return { merged: false, message: `${response.status} ${await messageOf(response)}`.trimEnd() }
     },
   }
 }
