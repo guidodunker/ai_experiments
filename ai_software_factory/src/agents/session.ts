@@ -13,6 +13,7 @@ export type SessionConfig = {
 const TOOLS: Record<Mode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
   write: ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
+  qs: ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
 }
 
 const LIMITS = new Set(['error_max_turns', 'error_max_budget_usd'])
@@ -50,7 +51,7 @@ export function agentSdkSession(config: SessionConfig): RunSession {
         maxTurns: request.maxTurns,
         maxBudgetUsd: request.maxBudgetUsd,
         hooks: { PreToolUse: [{ hooks: [guard], onFailure: 'block' }] },
-        env: config.env,
+        env: { ...config.env, ...request.env },
       },
     })) {
       if (message.type === 'result') result = message

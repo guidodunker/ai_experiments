@@ -65,3 +65,17 @@ test('implementer läuft im Modus write, code-reviewer im Modus read', async () 
   assert.equal(requests[0]?.maxBudgetUsd, ROLE_LIMITS.implementer.maxBudgetUsd)
   assert.equal(requests[1]?.mode, 'read')
 })
+
+test('qs läuft im Modus qs mit zusätzlicher Umgebung', async () => {
+  const { session, requests } = fakeSession([{ answer: 'a' }])
+  await runRole(session, { ...request, role: 'qs', env: { APP_URL: 'http://127.0.0.1:3100' } })
+  assert.equal(requests[0]?.mode, 'qs')
+  assert.deepEqual(requests[0]?.env, { APP_URL: 'http://127.0.0.1:3100' })
+  assert.equal(requests[0]?.maxBudgetUsd, ROLE_LIMITS.qs.maxBudgetUsd)
+})
+
+test('ohne env kein env-Feld in der Sitzung', async () => {
+  const { session, requests } = fakeSession([{ answer: 'a' }])
+  await runRole(session, request)
+  assert.equal('env' in (requests[0] ?? {}), false)
+})

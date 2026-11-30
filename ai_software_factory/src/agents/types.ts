@@ -12,6 +12,8 @@ export type SessionRequest = {
   schema: Record<string, unknown>
   maxTurns: number
   maxBudgetUsd: number
+  /** Zusätzliche Umgebung der Sitzung und ihrer Kommandos, z. B. APP_URL für die QS */
+  env?: Record<string, string>
 }
 
 export type SessionResult = { output: unknown; costUsd: number }
