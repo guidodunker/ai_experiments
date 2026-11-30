@@ -22,7 +22,7 @@ const NEXT: Record<Status, readonly Status[]> = {
   refinement: ['refinement-review', 'wartet-auf-antwort', 'eskaliert'],
   'refinement-review': ['ready-for-dev', 'refinement', 'wartet-auf-antwort', 'eskaliert'],
   'wartet-auf-antwort': ['refinement'],
-  'ready-for-dev': ['code-review', 'implementierung', 'eskaliert'],
+  'ready-for-dev': ['refinement-review', 'code-review', 'implementierung', 'eskaliert'],
   implementierung: ['code-review', 'eskaliert'],
   'code-review': ['merged', 'implementierung', 'eskaliert'],
   merged: ['deployed', 'implementierung'],

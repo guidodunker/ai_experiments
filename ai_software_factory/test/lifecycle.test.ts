@@ -13,6 +13,7 @@ const allowed: [Status, Status][] = [
   ['refinement-review', 'wartet-auf-antwort'],
   ['refinement-review', 'eskaliert'],
   ['wartet-auf-antwort', 'refinement'],
+  ['ready-for-dev', 'refinement-review'],
   ['ready-for-dev', 'code-review'],
   ['ready-for-dev', 'implementierung'],
   ['implementierung', 'code-review'],

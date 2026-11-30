@@ -1,11 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runFile } from '../src/command.ts'
-import { gitAuthEnv, syncProduct } from '../src/workspace/product.ts'
+import { gitAuthEnv, headOf, seedProduct, syncProduct } from '../src/workspace/product.ts'
 
 async function git(cwd: string, args: string[]): Promise<void> {
   const result = await runFile('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], cwd)
@@ -57,4 +57,37 @@ test('gitAuthEnv: Token als Basic-Header für github.com', () => {
     env.GIT_CONFIG_VALUE_0,
     `AUTHORIZATION: basic ${Buffer.from('x-access-token:ghp_x').toString('base64')}`,
   )
+})
+
+test('headOf: none bei leerem Repo, sonst SHA von origin/main', async () => {
+  const { root, origin, dir } = await setup()
+  await syncProduct({ url: origin, dir, base: 'main', env: {} })
+  assert.equal(await headOf(dir, 'main'), 'none')
+  await pushFile(root, origin, 'a.txt', 'eins')
+  await syncProduct({ url: origin, dir, base: 'main', env: {} })
+  const remote = await runFile('git', ['--git-dir', origin, 'rev-parse', 'main'], root)
+  assert.equal(await headOf(dir, 'main'), remote.stdout.trim())
+})
+
+test('seedProduct: Vorlage ohne node_modules, dist und data als erster Commit auf main', async () => {
+  const { root, origin, dir } = await setup()
+  const template = join(root, 'template')
+  await mkdir(join(template, 'src'), { recursive: true })
+  await mkdir(join(template, 'node_modules', 'x'), { recursive: true })
+  await mkdir(join(template, 'data'), { recursive: true })
+  await writeFile(join(template, 'package.json'), '{}')
+  await writeFile(join(template, 'src', 'app.ts'), 'export {}')
+  await writeFile(join(template, 'node_modules', 'x', 'index.js'), '')
+  await writeFile(join(template, 'data', 'app.db'), '')
+
+  const sync = { url: origin, dir, base: 'main', env: {} }
+  await syncProduct(sync)
+  await seedProduct(sync, template)
+
+  const files = await runFile('git', ['--git-dir', origin, 'ls-tree', '-r', '--name-only', 'main'], root)
+  assert.deepEqual(files.stdout.trim().split('\n').sort(), ['package.json', 'src/app.ts'])
+  assert.notEqual(await headOf(dir, 'main'), 'none')
+
+  await syncProduct(sync)
+  assert.equal(await readFile(join(dir, 'src', 'app.ts'), 'utf8'), 'export {}')
 })

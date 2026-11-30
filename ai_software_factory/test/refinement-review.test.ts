@@ -20,7 +20,15 @@ const ctx = (comments: Comment[] = [], issueBody = body) => ({
 
 const step = (outputs: unknown[]) => {
   const fake = fakeSession(outputs)
-  return { ...fake, handler: createRefinementReviewStep({ session: fake.session, cwd: '/w', definitionOfReady: DOR }) }
+  return {
+    ...fake,
+    handler: createRefinementReviewStep({
+      session: fake.session,
+      cwd: '/w',
+      definitionOfReady: DOR,
+      productHead: 'abc1234',
+    }),
+  }
 }
 
 const reviewComment = (n: number) =>
@@ -30,7 +38,12 @@ test('ready: bereit für die Umsetzung', async () => {
   const { handler } = step([{ verdict: 'ready', findings: [], questions: [] }])
   const outcome = await handler(ctx())
   assert.equal(outcome.status, 'ready-for-dev')
-  assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'ready')
+  assert.deepEqual(markerOf(outcome.comments[0] ?? ''), {
+    kind: 'ready',
+    role: 'refinement-reviewer',
+    run: 'r9',
+    base: 'abc1234',
+  })
   assert.equal(outcome.body, undefined)
 })
 

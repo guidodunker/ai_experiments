@@ -5,12 +5,16 @@ import { fileURLToPath } from 'node:url'
 import { chooseBackend } from './agents/backend.ts'
 import { agentSdkSession } from './agents/session.ts'
 import { githubClient } from './github/client.ts'
+import { mergeByHead } from './github/pulls.ts'
 import { createLog } from './log.ts'
+import { createCodeReviewStep } from './steps/code-review.ts'
+import { createImplementationStep } from './steps/implementation.ts'
 import { createRefinementReviewStep } from './steps/refinement-review.ts'
 import { createRefinementStep } from './steps/refinement.ts'
 import { waitingStep } from './steps/waiting.ts'
 import { runTick } from './tick.ts'
-import { gitAuthEnv, syncProduct } from './workspace/product.ts'
+import { gitAuthEnv, headOf, seedProduct, syncProduct } from './workspace/product.ts'
+import { gitWorktrees } from './workspace/worktree.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const log = createLog(join(ROOT, 'factory.log'))
@@ -45,10 +49,23 @@ async function main(): Promise<number> {
     const api = githubClient(token, repo)
     await api.getRepo()
     const productDir = join(ROOT, 'work', 'product')
-    await syncProduct({ url: `https://github.com/${repo}.git`, dir: productDir, base, env: gitAuthEnv(token) })
+    const sync = { url: `https://github.com/${repo}.git`, dir: productDir, base, env: gitAuthEnv(token) }
+    await syncProduct(sync)
+    if ((await headOf(productDir, base)) === 'none') {
+      log(`${repo} ist leer: lege ${base} aus product-template/ an.`)
+      await seedProduct(sync, join(ROOT, 'product-template'))
+    }
+    const productHead = await headOf(productDir, base)
 
     const session = agentSdkSession({ model: choice.model, log, env: choice.sessionEnv })
+    const worktrees = gitWorktrees({
+      productDir,
+      root: join(ROOT, 'work', 'worktrees'),
+      base,
+      env: gitAuthEnv(token),
+    })
     const refinement = createRefinementStep({ session, cwd: productDir })
+    const implementation = createImplementationStep({ session, worktrees, base, productHead })
     const definitionOfReady = readFileSync(join(ROOT, 'definition-of-ready.md'), 'utf8')
 
     log(`Tick für ${repo} mit ${choice.model} über ${choice.backend}, Budget ${budget} $.`)
@@ -57,8 +74,16 @@ async function main(): Promise<number> {
       handlers: {
         neu: refinement,
         refinement,
-        'refinement-review': createRefinementReviewStep({ session, cwd: productDir, definitionOfReady }),
+        'refinement-review': createRefinementReviewStep({ session, cwd: productDir, definitionOfReady, productHead }),
         'wartet-auf-antwort': waitingStep,
+        'ready-for-dev': implementation,
+        implementierung: implementation,
+        'code-review': createCodeReviewStep({
+          session,
+          worktrees,
+          base,
+          merge: (head, title) => mergeByHead(api, head, title),
+        }),
       },
       lockPath: join(ROOT, 'tick.lock'),
       runLogPath: join(ROOT, 'runs.jsonl'),

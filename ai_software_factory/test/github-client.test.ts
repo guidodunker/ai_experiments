@@ -116,3 +116,39 @@ test('setLabels, updateBody, addComment schreiben an die richtigen Pfade', async
     ],
   )
 })
+
+test('findPullRequest: offener PR über owner:branch', async () => {
+  const { api, calls } = client([json(200, [{ number: 7, html_url: 'https://github.com/o/r/pull/7' }])])
+  assert.deepEqual(await api.findPullRequest('factory/issue-1'), { number: 7, url: 'https://github.com/o/r/pull/7' })
+  assert.equal(calls[0]?.url, 'https://api.github.com/repos/o/r/pulls?state=open&head=o%3Afactory%2Fissue-1')
+})
+
+test('findPullRequest: keiner offen', async () => {
+  const { api } = client([json(200, [])])
+  assert.equal(await api.findPullRequest('factory/issue-1'), undefined)
+})
+
+test('createPullRequest: POST mit head, base, title, body', async () => {
+  const { api, calls } = client([json(201, { number: 8, html_url: 'https://github.com/o/r/pull/8' })])
+  const pr = await api.createPullRequest({ head: 'factory/issue-1', base: 'main', title: '#1 T', body: 'B' })
+  assert.deepEqual(pr, { number: 8, url: 'https://github.com/o/r/pull/8' })
+  assert.equal(calls[0]?.method, 'POST')
+  assert.equal(calls[0]?.url, 'https://api.github.com/repos/o/r/pulls')
+  assert.deepEqual(JSON.parse(calls[0]?.body ?? ''), { head: 'factory/issue-1', base: 'main', title: '#1 T', body: 'B' })
+})
+
+test('mergePullRequest: Squash mit Titel', async () => {
+  const { api, calls } = client([json(200, { merged: true })])
+  assert.deepEqual(await api.mergePullRequest(8, '#1 T'), { merged: true, message: '' })
+  assert.equal(calls[0]?.method, 'PUT')
+  assert.equal(calls[0]?.url, 'https://api.github.com/repos/o/r/pulls/8/merge')
+  assert.deepEqual(JSON.parse(calls[0]?.body ?? ''), { merge_method: 'squash', commit_title: '#1 T' })
+})
+
+test('mergePullRequest: 405 ist ein Ergebnis, kein Fehler', async () => {
+  const { api } = client([json(405, { message: 'Pull Request is not mergeable' })])
+  assert.deepEqual(await api.mergePullRequest(8, '#1 T'), {
+    merged: false,
+    message: '405 Pull Request is not mergeable',
+  })
+})

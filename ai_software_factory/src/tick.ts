@@ -6,6 +6,7 @@ import type { GitHubApi, Issue } from './github/types.ts'
 import { assertTransition, statusLabel, statusOf, withStatus, type Status } from './lifecycle.ts'
 import { appendRuns, type RunRecord } from './runlog.ts'
 import type { IssueContext, Outcome, StepHandler } from './steps/types.ts'
+import { selectWork } from './wip.ts'
 
 export type TickDeps = {
   api: GitHubApi
@@ -76,6 +77,11 @@ async function handle(handler: StepHandler, ctx: IssueContext): Promise<Outcome>
 async function write(api: GitHubApi, issue: Issue, from: Status, outcome: Outcome): Promise<void> {
   for (const body of outcome.comments) await api.addComment(issue.number, body)
   if (outcome.body !== undefined && outcome.body !== issue.body) await api.updateBody(issue.number, outcome.body)
+  if (outcome.pr !== undefined) {
+    const { comments, ...wanted } = outcome.pr
+    const pr = (await api.findPullRequest(wanted.head)) ?? (await api.createPullRequest(wanted))
+    for (const body of comments) await api.addComment(pr.number, body)
+  }
   if (outcome.status !== from) {
     await api.ensureLabels([statusLabel(outcome.status)])
     await api.setLabels(issue.number, withStatus(issue.labels, outcome.status))
@@ -95,9 +101,10 @@ async function tickIssues(deps: TickDeps): Promise<TickSummary> {
   const newRunId = deps.newRunId ?? randomUUID
   const now = deps.now ?? (() => new Date())
   const summary: TickSummary = { advanced: 0, failed: 0, spentUsd: 0 }
-  const issues = [...(await deps.api.listOpenIssues())].sort((a, b) => a.number - b.number)
+  const { work, deferred } = selectWork(await deps.api.listOpenIssues())
+  for (const { issue, reason } of deferred) deps.log(`#${issue.number}: ready-for-dev, wartet (${reason}).`)
 
-  for (const issue of issues) {
+  for (const issue of work) {
     const name = `#${issue.number}`
     if (summary.spentUsd >= deps.tickBudgetUsd) {
       deps.log(`Tick-Budget von ${deps.tickBudgetUsd} $ erreicht, übrige Issues im nächsten Tick.`)

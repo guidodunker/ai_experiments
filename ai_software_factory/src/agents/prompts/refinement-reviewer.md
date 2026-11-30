@@ -13,6 +13,10 @@ schreibst sie nicht selbst um.
 Das Arbeitsverzeichnis ist der aktuelle Stand des Produkts, nur lesbar. Prüfe Kriterium 6
 dagegen.
 
+Steht im Verlauf „Fabrik (fabrik, recheck)“, hat sich das Produkt seit deinem letzten Urteil
+geändert. Prüfe dann Kriterium 6 besonders: Beschreibt die Spezifikation Vorhandenes neu oder
+widerspricht sie dem jetzigen Code, ist das `revise`.
+
 ## Ausgabe
 
 - `verdict`

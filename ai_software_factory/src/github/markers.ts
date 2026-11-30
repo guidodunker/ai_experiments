@@ -1,10 +1,23 @@
 import type { Comment } from './types.ts'
 
-export const COMMENT_KINDS = ['spec', 'questions', 'review', 'ready', 'abort', 'escalated'] as const
+export const COMMENT_KINDS = [
+  'spec',
+  'questions',
+  'review',
+  'ready',
+  'abort',
+  'escalated',
+  'recheck',
+  'failed',
+  'implemented',
+  'changes',
+  'merged',
+] as const
 export type CommentKind = (typeof COMMENT_KINDS)[number]
-export type Marker = { kind: CommentKind; role: string; run: string }
+/** `base`: SHA von main zum Zeitpunkt des Kommentars, `none` bei leerem Produkt-Repo */
+export type Marker = { kind: CommentKind; role: string; run: string; base?: string }
 
-const PATTERN = /^<!-- factory:kind=([a-z]+) role=([a-z-]+) run=([A-Za-z0-9-]+) -->/
+const PATTERN = /^<!-- factory:kind=([a-z]+) role=([a-z-]+) run=([A-Za-z0-9-]+)(?: base=([0-9a-f]{7,40}|none))? -->/
 
 /**
  * Die Fabrik kommentiert mit dem Token des Menschen; nur der Marker unterscheidet ihre
@@ -18,16 +31,18 @@ export function isTrusted(comment: Comment): boolean {
 }
 
 export function withMarker(marker: Marker, text: string): string {
-  return `<!-- factory:kind=${marker.kind} role=${marker.role} run=${marker.run} -->\n${text.trim()}`
+  const base = marker.base === undefined ? '' : ` base=${marker.base}`
+  return `<!-- factory:kind=${marker.kind} role=${marker.role} run=${marker.run}${base} -->\n${text.trim()}`
 }
 
 export function markerOf(body: string): Marker | undefined {
   const match = PATTERN.exec(body)
   if (match === null) return undefined
-  const [, kind, role, run] = match
+  const [, kind, role, run, base] = match
   if (kind === undefined || role === undefined || run === undefined) return undefined
   if (!(COMMENT_KINDS as readonly string[]).includes(kind)) return undefined
-  return { kind: kind as CommentKind, role, run }
+  const marker = { kind: kind as CommentKind, role, run }
+  return base === undefined ? marker : { ...marker, base }
 }
 
 export function stripMarker(body: string): string {
@@ -40,6 +55,16 @@ export function lastFactoryMarker(comments: Comment[]): Marker | undefined {
     if (comment === undefined || !isTrusted(comment)) continue
     const marker = markerOf(comment.body)
     if (marker !== undefined) return marker
+  }
+  return undefined
+}
+
+export function lastMarker(comments: Comment[], kind: CommentKind): Marker | undefined {
+  for (let i = comments.length - 1; i >= 0; i--) {
+    const comment = comments[i]
+    if (comment === undefined || !isTrusted(comment)) continue
+    const marker = markerOf(comment.body)
+    if (marker?.kind === kind) return marker
   }
   return undefined
 }

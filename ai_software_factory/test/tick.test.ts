@@ -164,6 +164,46 @@ test('runs.jsonl: eine Zeile je Agentenlauf mit Issue und Ausgangsstatus', async
   })
 })
 
+const withPr: StepHandler = async () => ({
+  status: 'code-review',
+  comments: [],
+  runs: [],
+  pr: { head: 'factory/issue-1', base: 'main', title: '#1 Ticket 1', body: 'Umsetzung', comments: ['Hinweis'] },
+})
+
+test('PR-Aktion: PR anlegen und kommentieren, Status-Label zuletzt', async () => {
+  const { gh, deps } = await setup([issue(1, ['status:implementierung'])], { implementierung: withPr })
+  await runTick(deps)
+  assert.deepEqual(gh.calls, [
+    'createPullRequest factory/issue-1',
+    'addComment PR 100',
+    'ensureLabels status:code-review',
+    'setLabels #1 status:code-review',
+  ])
+  assert.deepEqual(gh.pulls[0]?.comments, ['Hinweis'])
+  assert.equal(gh.pulls[0]?.base, 'main')
+})
+
+test('PR-Aktion: vorhandener offener PR wird wiederverwendet', async () => {
+  const { gh, deps } = await setup([issue(1, ['status:implementierung'])], { implementierung: withPr })
+  await gh.api.createPullRequest({ head: 'factory/issue-1', base: 'main', title: 'alt', body: 'alt' })
+  gh.calls.length = 0
+  await runTick(deps)
+  assert.equal(gh.pulls.length, 1)
+  assert.equal(gh.calls.includes('createPullRequest factory/issue-1'), false)
+  assert.deepEqual(gh.pulls[0]?.comments, ['Hinweis'])
+})
+
+test('zweites ready-for-dev wartet, solange ein Ticket in Arbeit ist', async () => {
+  const { gh, deps, lines } = await setup(
+    [issue(1, ['status:implementierung']), issue(2, ['status:ready-for-dev'])],
+    { implementierung: to('implementierung'), 'ready-for-dev': to('implementierung') },
+  )
+  await runTick(deps)
+  assert.deepEqual(gh.issues[1]?.labels, ['status:ready-for-dev'])
+  assert.ok(lines.some((l) => l.includes('#2: ready-for-dev, wartet (in Arbeit: #1).')))
+})
+
 test('unklares Status-Label: übersprungen', async () => {
   const { gh, deps, lines } = await setup([issue(1, ['status:quatsch'])], { neu: to('refinement-review') })
   await runTick(deps)

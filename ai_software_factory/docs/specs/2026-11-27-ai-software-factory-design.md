@@ -63,6 +63,12 @@ Regeln:
 - `wartet-auf-antwort` → `refinement`, sobald nach der letzten Frage der Fabrik
   ein Kommentar eines Menschen vorliegt. Kommentare der Fabrik tragen einen
   Marker und zählen nicht.
+- Höchstens ein Ticket ist in Arbeit (`implementierung`, `code-review`, ab Plan 3
+  auch `merged`, `deployed`, `qs`). Ein `ready-for-dev`-Ticket startet nur, wenn
+  keines in Arbeit ist, das älteste zuerst.
+- Das Ready-Urteil trägt den Stand von `main` im Marker (`base=<sha>`). Weicht
+  `main` beim Start davon ab, geht das Ticket zurück in `refinement-review`
+  (`ready-for-dev → refinement-review`).
 - Refinement-Review, Code-Review und fehlgeschlagene Implementierungsläufe sind
   auf je 3 Runden begrenzt. Danach `eskaliert`.
 - Rundenzähler stehen als Marker im Kommentar der Fabrik:
@@ -113,7 +119,7 @@ Abgrenzung:
 |---|---|---|---|---|
 | Refiner | `neu`, `refinement` | Issue-Text, Kommentare, Produkt-Code lesend, letzter Reviewer-Befund | lesen | `spec`, `acceptanceCriteria[]`, `questions[]` |
 | Refinement-Reviewer | `refinement-review` | Spec, Akzeptanzkriterien, `definition-of-ready.md`, Produkt-Code lesend | lesen | `verdict: ready \| revise \| ask`, `findings[]`, `questions[]` |
-| Implementierer | `ready-for-dev`, `implementierung` | Spec, Akzeptanzkriterien, Review-Kommentare aus dem PR, Worktree | lesen, schreiben, `npm`, `git commit` im Worktree | `summary`, `testsRun` |
+| Implementierer | `ready-for-dev`, `implementierung` | Spec, Akzeptanzkriterien, Prüffehler und Review-Wünsche im Verlauf, Worktree | lesen, schreiben im Worktree, `npm test`, `npm run typecheck`, `npm run build`, `npm ci`, `npm install` | `summary`, `testsRun` |
 | Code-Reviewer | `code-review` | PR-Diff, Spec, Akzeptanzkriterien, Testergebnis | lesen | `verdict: approve \| changes`, `comments[]` mit Datei und Zeile |
 | QS | `qs` | Spec, Akzeptanzkriterien, URL der laufenden Instanz, `e2e/` | `e2e/` schreiben, Playwright ausführen | `passed`, `failures[]` mit `classification: bug \| unclear \| regression` und `relatedIssue` |
 
@@ -123,10 +129,12 @@ Folgestatus je Ergebnis:
   `refinement-review`.
 - Refinement-Reviewer: `ready` → `ready-for-dev`, `revise` → `refinement`,
   `ask` → `wartet-auf-antwort`.
-- Implementierer: Build, Typecheck und Tests grün → PR anlegen oder
-  aktualisieren, `code-review`. Sonst bleibt `implementierung`, Runde zählt.
-- Code-Reviewer: `approve` und Tests grün → Squash-Merge, `merged`.
-  `changes` → Review-Kommentare in den PR, `implementierung`.
+- Implementierer: Der Handler prüft (Install, Typecheck, Build, Tests). Grün →
+  Commit, Push, PR anlegen oder weiterverwenden, `code-review`. Rot oder keine
+  Änderung → bleibt `implementierung`, Runde zählt.
+- Code-Reviewer: Der Handler prüft vorher erneut; rot → `implementierung`.
+  `approve` → Squash-Merge, `merged`. `changes` → Kommentar in PR und Issue,
+  `implementierung`.
 - `merged` → Deploy-Handler (kein Agent): Erfolg → `deployed`, Fehlschlag →
   `implementierung` mit Log-Auszug.
 - `deployed` → `qs`.
@@ -179,7 +187,8 @@ Konsistenz:
   nächsten Tick wiederholt. Ein Kommentar aus dem abgebrochenen Tick bleibt
   stehen und zählt bei Rundenzählern mit.
 - Die alte Instanz wird erst nach erfolgreichem Health-Check der neuen ersetzt.
-- Worktrees werden nach `erledigt` oder `eskaliert` entfernt.
+- Der Worktree eines Tickets wird nach dem Merge entfernt. Braucht ein späterer
+  Schritt ihn wieder, entsteht er neu aus dem Remote-Branch.
 
 Sicherheit:
 

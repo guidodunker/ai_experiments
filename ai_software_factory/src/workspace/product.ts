@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { cp, mkdir } from 'node:fs/promises'
+import { dirname, join, relative, sep } from 'node:path'
 import { runFile, withoutSecrets } from '../command.ts'
 
 export type ProductSync = {
@@ -42,4 +42,27 @@ export async function syncProduct(sync: ProductSync): Promise<void> {
   await git(sync.dir, ['checkout', '-B', sync.base, remote], sync.env)
   await git(sync.dir, ['reset', '--hard', remote], sync.env)
   await git(sync.dir, ['clean', '-fdx'], sync.env)
+}
+
+/** SHA von origin/<base>, oder `none`, solange das Produkt-Repo leer ist */
+export async function headOf(dir: string, base: string): Promise<string> {
+  const result = await runFile('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${base}^{commit}`], dir)
+  return result.code === 0 ? result.stdout.trim() : 'none'
+}
+
+const IDENTITY = ['-c', 'user.name=software-factory', '-c', 'user.email=software-factory@localhost']
+/** Erzeugnisse eines lokalen Laufs der Vorlage, gehören nicht ins Produkt */
+const SKIP = new Set(['node_modules', 'dist', 'data'])
+
+/** Erster Stand eines leeren Produkt-Repos: der Inhalt von `templateDir` als Commit auf `<base>`. */
+export async function seedProduct(sync: ProductSync, templateDir: string): Promise<void> {
+  await git(sync.dir, ['checkout', '--orphan', sync.base], sync.env)
+  await cp(templateDir, sync.dir, {
+    recursive: true,
+    filter: (source) => !SKIP.has(relative(templateDir, source).split(sep)[0] ?? ''),
+  })
+  await git(sync.dir, ['add', '-A'], sync.env)
+  await git(sync.dir, [...IDENTITY, 'commit', '-m', 'Produkt aus product-template'], sync.env)
+  await git(sync.dir, ['push', 'origin', `HEAD:refs/heads/${sync.base}`], sync.env)
+  await git(sync.dir, ['fetch', 'origin'], sync.env)
 }
