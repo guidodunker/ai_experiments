@@ -11,7 +11,7 @@ export const ROLE_LIMITS: Record<Role, { mode: Mode; maxTurns: number; maxBudget
   'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 1 },
   implementer: { mode: 'write', maxTurns: 100, maxBudgetUsd: 3 },
   'code-reviewer': { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
-  qs: { mode: 'qs', maxTurns: 60, maxBudgetUsd: 2 },
+  qs: { mode: 'qs', maxTurns: 80, maxBudgetUsd: 3 },
 }
 
 export type RoleRequest<T> = {
