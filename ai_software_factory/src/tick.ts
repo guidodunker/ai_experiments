@@ -76,6 +76,11 @@ async function handle(handler: StepHandler, ctx: IssueContext): Promise<Outcome>
 async function write(api: GitHubApi, issue: Issue, from: Status, outcome: Outcome): Promise<void> {
   for (const body of outcome.comments) await api.addComment(issue.number, body)
   if (outcome.body !== undefined && outcome.body !== issue.body) await api.updateBody(issue.number, outcome.body)
+  if (outcome.pr !== undefined) {
+    const { comments, ...wanted } = outcome.pr
+    const pr = (await api.findPullRequest(wanted.head)) ?? (await api.createPullRequest(wanted))
+    for (const body of comments) await api.addComment(pr.number, body)
+  }
   if (outcome.status !== from) {
     await api.ensureLabels([statusLabel(outcome.status)])
     await api.setLabels(issue.number, withStatus(issue.labels, outcome.status))
