@@ -4,6 +4,7 @@ import {
   countFactoryComments,
   isTrusted,
   lastFactoryMarker,
+  lastMarker,
   markerOf,
   stripMarker,
   withMarker,
@@ -51,4 +52,32 @@ test('countFactoryComments zählt Art und Rolle', () => {
     c(withMarker({ kind: 'review', role: 'refinement-reviewer', run: '4' }, 'd'), 'NONE'),
   ]
   assert.equal(countFactoryComments(comments, 'review', 'refinement-reviewer'), 2)
+})
+
+test('base wird geschrieben und gelesen', () => {
+  const body = withMarker({ kind: 'ready', role: 'refinement-reviewer', run: 'r1', base: 'abc1234' }, 'bereit')
+  assert.deepEqual(markerOf(body), { kind: 'ready', role: 'refinement-reviewer', run: 'r1', base: 'abc1234' })
+  const empty = withMarker({ kind: 'ready', role: 'refinement-reviewer', run: 'r1', base: 'none' }, 'bereit')
+  assert.equal(markerOf(empty)?.base, 'none')
+})
+
+test('ohne base kein base-Feld', () => {
+  assert.equal('base' in (markerOf(withMarker({ kind: 'spec', role: 'refiner', run: '1' }, 'x')) ?? {}), false)
+})
+
+test('neue Arten für Implementierung und Review', () => {
+  for (const kind of ['recheck', 'failed', 'implemented', 'changes', 'merged'] as const) {
+    assert.equal(markerOf(withMarker({ kind, role: 'fabrik', run: '1' }, 'x'))?.kind, kind)
+  }
+})
+
+test('lastMarker: letzter vertrauenswürdiger Marker einer Art', () => {
+  const comments = [
+    c(withMarker({ kind: 'ready', role: 'refinement-reviewer', run: '1', base: 'aaaaaaa' }, 'a')),
+    c(withMarker({ kind: 'recheck', role: 'fabrik', run: '2' }, 'b')),
+    c(withMarker({ kind: 'ready', role: 'refinement-reviewer', run: '3', base: 'bbbbbbb' }, 'c')),
+    c(withMarker({ kind: 'ready', role: 'refinement-reviewer', run: '4', base: 'ccccccc' }, 'd'), 'NONE'),
+  ]
+  assert.equal(lastMarker(comments, 'ready')?.base, 'bbbbbbb')
+  assert.equal(lastMarker(comments, 'merged'), undefined)
 })
