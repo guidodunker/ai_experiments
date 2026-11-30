@@ -91,6 +91,18 @@ test('grün: E2E-PR mergen, QS-Branch weg, erledigt und schließen', async () =>
   assert.match(requests[0]?.prompt ?? '', /http:\/\/127\.0\.0\.1:3100/)
 })
 
+test('grün mit flaky-Befund: erledigt, Bug-Issue ohne Blockade', async () => {
+  const flaky = { ...bug, title: 'AK5 liest die Liste ohne zu warten', classification: 'flaky', relatedIssue: 1 }
+  const { handler } = step([{ ...passed, failures: [flaky] }])
+  const outcome = await handler(ctx())
+  assert.equal(outcome.status, 'erledigt')
+  const [created] = outcome.issues ?? []
+  assert.equal(blockedIssueOf(created?.body ?? ''), undefined)
+  assert.match(created?.body ?? '', /^Gefunden in der QS von #1$/m)
+  assert.equal(basisOf(created?.body ?? ''), undefined)
+  assert.match(outcome.comments[0] ?? '', /AK5 liest die Liste ohne zu warten/)
+})
+
 test('grün ohne neue Tests: kein PR, trotzdem erledigt', async () => {
   const { handler, published } = step([passed], { ahead: 0 })
   const outcome = await handler(ctx())

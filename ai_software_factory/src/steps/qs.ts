@@ -61,11 +61,20 @@ function origin(f: Failure): string[] {
   return []
 }
 
-/** Nur `unclear` braucht das Refinement; alle anderen bringen ihre Spezifikation mit. */
-function bugIssue(parent: number, f: Failure, basis: string | undefined, head: string, runId: string): NewIssueAction {
+/**
+ * Nur `unclear` braucht das Refinement; alle anderen bringen ihre Spezifikation mit.
+ * Ohne `blocks` hält das Bug-Issue das Ticket nicht auf, etwa ein instabiler Test bei grünem Lauf.
+ */
+function bugIssue(
+  parent: number,
+  f: Failure,
+  link: { blocks: boolean; basis?: string },
+  head: string,
+  runId: string,
+): NewIssueAction {
   const request = [
-    `blockiert #${parent}`,
-    ...(basis === undefined ? [] : [`Basis: \`${basis}\``]),
+    link.blocks ? `blockiert #${parent}` : `Gefunden in der QS von #${parent}`,
+    ...(link.basis === undefined ? [] : [`Basis: \`${link.basis}\``]),
     ...origin(f),
     '',
     `Fehlschlagender E2E-Test: \`${f.test}\``,
@@ -133,10 +142,16 @@ export function createQsStep(deps: QsDeps): StepHandler {
         if (!merge.merged) return escalate(`Merge von \`${branch}\` nicht möglich: ${merge.message}`, [run])
       }
       await deps.worktrees.remove(branch)
+      const findings =
+        output.failures.length === 0 ? '' : `\n\nBefunde ohne Einfluss auf dieses Ticket:\n${render(output.failures)}`
+      const issues = output.failures.map((f) => bugIssue(issue.number, f, { blocks: false }, deps.productHead, ctx.runId))
       return {
         status: 'erledigt',
         close: true,
-        comments: [withMarker({ kind: 'qs-passed', role: ROLE, run: ctx.runId }, `QS bestanden.\n\n${output.summary}`)],
+        comments: [
+          withMarker({ kind: 'qs-passed', role: ROLE, run: ctx.runId }, `QS bestanden.\n\n${output.summary}${findings}`),
+        ],
+        ...(issues.length === 0 ? {} : { issues }),
         runs: [run],
       }
     }
@@ -162,7 +177,9 @@ export function createQsStep(deps: QsDeps): StepHandler {
       status: 'qs-blockiert',
       comments: [withMarker({ kind: 'qs-failed', role: ROLE, run: ctx.runId }, text)],
       ...(basis === undefined ? {} : { pr: { ...pr, comments: [] } }),
-      issues: output.failures.map((f) => bugIssue(issue.number, f, basis, deps.productHead, ctx.runId)),
+      issues: output.failures.map((f) =>
+        bugIssue(issue.number, f, { blocks: true, ...(basis === undefined ? {} : { basis }) }, deps.productHead, ctx.runId),
+      ),
       runs: [run],
     }
   }

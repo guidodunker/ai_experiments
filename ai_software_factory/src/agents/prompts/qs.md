@@ -37,9 +37,10 @@ lesen und nur unter `e2e/` schreiben.
 
 ## Ausgabe
 
-- `passed`: true, wenn alle Tests grün sind.
+- `passed`: true, wenn die Tests dieses Tickets grün sind und die App der Spezifikation entspricht.
 - `summary`: was du geprüft hast, in wenigen Sätzen.
-- `failures`: je fehlschlagendem Test ein Eintrag:
+- `failures`: je Befund ein Eintrag, auch bei `passed: true`. Ein instabiler Test gehört immer
+  hierher, auch wenn er in deinem letzten Lauf zufällig grün war:
   - `title`: kurzer Titel des Fehlers
   - `test`: Datei und Testname
   - `description`: was die App tut
