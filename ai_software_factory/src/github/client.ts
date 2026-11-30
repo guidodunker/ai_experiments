@@ -145,6 +145,13 @@ export function githubClient(token: string, repo: string, options: ClientOptions
     async setLabels(number, labels) {
       await call('PUT', `${issuePath(number)}/labels`, { labels })
     },
+    async createIssue(issue) {
+      const response = await call('POST', `/repos/${repo}/issues`, issue)
+      return ((await response.json()) as { number: number }).number
+    },
+    async closeIssue(number) {
+      await call('PATCH', issuePath(number), { state: 'closed', state_reason: 'completed' })
+    },
     async findPullRequest(head) {
       const query = encodeURIComponent(`${owner}:${head}`)
       const response = await call('GET', `/repos/${repo}/pulls?state=open&head=${query}`)
