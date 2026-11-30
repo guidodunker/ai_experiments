@@ -8,7 +8,7 @@ export type Role = 'refiner' | 'refinement-reviewer' | 'implementer' | 'code-rev
 
 export const ROLE_LIMITS: Record<Role, { mode: Mode; maxTurns: number; maxBudgetUsd: number }> = {
   refiner: { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
-  'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 0.5 },
+  'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 1 },
   implementer: { mode: 'write', maxTurns: 100, maxBudgetUsd: 3 },
   'code-reviewer': { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
   qs: { mode: 'qs', maxTurns: 60, maxBudgetUsd: 2 },
