@@ -1,0 +1,20 @@
+{
+  "name": "ai-software-factory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bringt GitHub-Issues durch einen Lebenszyklus von der Anforderung bis zur abgenommenen Software",
+  "type": "module",
+  "scripts": {
+    "tick": "node --experimental-strip-types --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/main.ts",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.330",
+    "zod": "4.6.7"
+  }
+}

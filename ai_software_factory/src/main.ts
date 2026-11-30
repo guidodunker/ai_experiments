@@ -1,0 +1,79 @@
+import { readFileSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chooseBackend } from './agents/backend.ts'
+import { agentSdkSession } from './agents/session.ts'
+import { githubClient } from './github/client.ts'
+import { createLog } from './log.ts'
+import { createRefinementReviewStep } from './steps/refinement-review.ts'
+import { createRefinementStep } from './steps/refinement.ts'
+import { waitingStep } from './steps/waiting.ts'
+import { runTick } from './tick.ts'
+import { gitAuthEnv, syncProduct } from './workspace/product.ts'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const log = createLog(join(ROOT, 'factory.log'))
+
+function setting(name: string): string | undefined {
+  const value = process.env[name]?.trim()
+  return value === undefined || value === '' ? undefined : value
+}
+
+/** Exit-Codes: 2 = falsch konfiguriert, 1 = Tick oder mindestens ein Issue gescheitert. */
+async function main(): Promise<number> {
+  const repo = setting('FACTORY_REPO')
+  const token = setting('GITHUB_TOKEN')
+  if (repo === undefined || token === undefined) {
+    log('FACTORY_REPO oder GITHUB_TOKEN fehlt. Trage beides in .env ein (siehe .env.example).')
+    return 2
+  }
+  const base = setting('FACTORY_BASE') ?? 'main'
+  const budget = Number(setting('FACTORY_TICK_BUDGET_USD') ?? '5')
+  if (!(budget > 0)) {
+    log('FACTORY_TICK_BUDGET_USD muss eine positive Zahl sein.')
+    return 2
+  }
+  const choice = chooseBackend(process.env, ROOT)
+  if ('error' in choice) {
+    log(choice.error)
+    return 2
+  }
+  if (choice.configDir !== undefined) await mkdir(choice.configDir, { recursive: true })
+
+  try {
+    const api = githubClient(token, repo)
+    await api.getRepo()
+    const productDir = join(ROOT, 'work', 'product')
+    await syncProduct({ url: `https://github.com/${repo}.git`, dir: productDir, base, env: gitAuthEnv(token) })
+
+    const session = agentSdkSession({ model: choice.model, log, env: choice.sessionEnv })
+    const refinement = createRefinementStep({ session, cwd: productDir })
+    const definitionOfReady = readFileSync(join(ROOT, 'definition-of-ready.md'), 'utf8')
+
+    log(`Tick für ${repo} mit ${choice.model} über ${choice.backend}, Budget ${budget} $.`)
+    const summary = await runTick({
+      api,
+      handlers: {
+        neu: refinement,
+        refinement,
+        'refinement-review': createRefinementReviewStep({ session, cwd: productDir, definitionOfReady }),
+        'wartet-auf-antwort': waitingStep,
+      },
+      lockPath: join(ROOT, 'tick.lock'),
+      runLogPath: join(ROOT, 'runs.jsonl'),
+      tickBudgetUsd: budget,
+      log,
+    })
+    log(
+      `Tick fertig: ${summary.advanced} weitergeschaltet, ${summary.failed} gescheitert, ` +
+        `${summary.spentUsd.toFixed(2)} $.`,
+    )
+    return summary.failed === 0 ? 0 : 1
+  } catch (error) {
+    log(`Fehler: ${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+}
+
+process.exitCode = await main()
