@@ -194,6 +194,16 @@ test('PR-Aktion: vorhandener offener PR wird wiederverwendet', async () => {
   assert.deepEqual(gh.pulls[0]?.comments, ['Hinweis'])
 })
 
+test('zweites ready-for-dev wartet, solange ein Ticket in Arbeit ist', async () => {
+  const { gh, deps, lines } = await setup(
+    [issue(1, ['status:implementierung']), issue(2, ['status:ready-for-dev'])],
+    { implementierung: to('implementierung'), 'ready-for-dev': to('implementierung') },
+  )
+  await runTick(deps)
+  assert.deepEqual(gh.issues[1]?.labels, ['status:ready-for-dev'])
+  assert.ok(lines.some((l) => l.includes('#2: ready-for-dev, wartet (in Arbeit: #1).')))
+})
+
 test('unklares Status-Label: übersprungen', async () => {
   const { gh, deps, lines } = await setup([issue(1, ['status:quatsch'])], { neu: to('refinement-review') })
   await runTick(deps)
