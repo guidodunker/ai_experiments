@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runFile } from '../src/command.ts'
 import { syncProduct } from '../src/workspace/product.ts'
-import { branchOf, gitWorktrees } from '../src/workspace/worktree.ts'
+import { branchOf, gitWorktrees, qsBranchOf } from '../src/workspace/worktree.ts'
 
 async function git(cwd: string, args: string[]): Promise<string> {
   const result = await runFile('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], cwd)
@@ -30,8 +30,9 @@ async function setup() {
   return { root, origin, productDir, worktrees }
 }
 
-test('branchOf', () => {
+test('branchOf und qsBranchOf', () => {
   assert.equal(branchOf(12), 'factory/issue-12')
+  assert.equal(qsBranchOf(12), 'factory/qs-12')
 })
 
 test('prepare: neuer Branch ab main', async () => {
@@ -69,15 +70,39 @@ test('prepare: vorhandener Worktree behält seinen Stand', async () => {
   assert.ok(existsSync(join(dir, 'halb.ts')))
 })
 
-test('remove, dann prepare: neu ab dem gepushten Branch', async () => {
-  const { worktrees } = await setup()
+test('remove löscht auch den entfernten Branch, prepare beginnt danach bei main', async () => {
+  const { origin, root, worktrees } = await setup()
   const dir = await worktrees.prepare('factory/issue-1')
   await writeFile(join(dir, 'notes.ts'), 'x')
   await worktrees.commitAll(dir, '#1')
   await worktrees.push(dir, 'factory/issue-1')
   await worktrees.remove('factory/issue-1')
   assert.equal(existsSync(dir), false)
+  const remote = await runFile('git', ['--git-dir', origin, 'branch', '--list', 'factory/issue-1'], root)
+  assert.equal(remote.stdout.trim(), '')
 
   const again = await worktrees.prepare('factory/issue-1')
-  assert.equal(await readFile(join(again, 'notes.ts'), 'utf8'), 'x')
+  assert.equal(existsSync(join(again, 'notes.ts')), false)
+})
+
+test('prepare mit from: neu ab einem anderen Branch', async () => {
+  const { worktrees } = await setup()
+  const qs = await worktrees.prepare('factory/qs-1')
+  await writeFile(join(qs, 'e2e.spec.ts'), 'test')
+  await worktrees.commitAll(qs, 'QS #1')
+  await worktrees.push(qs, 'factory/qs-1')
+
+  const fix = await worktrees.prepare('factory/issue-2', 'factory/qs-1')
+  assert.equal(await readFile(join(fix, 'e2e.spec.ts'), 'utf8'), 'test')
+})
+
+test('prepare mit unbekanntem from: ab main', async () => {
+  const { worktrees } = await setup()
+  const dir = await worktrees.prepare('factory/issue-2', 'factory/qs-9')
+  assert.equal(await readFile(join(dir, 'README.md'), 'utf8'), 'Produkt')
+})
+
+test('remove ohne Worktree und Branch: kein Fehler', async () => {
+  const { worktrees } = await setup()
+  await worktrees.remove('factory/qs-5')
 })

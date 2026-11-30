@@ -6,8 +6,11 @@ import { runChecks, type CheckResult } from './checks.ts'
 
 /** Ein git-Worktree je Ticket. In Tests ein Fake, sonst `gitWorktrees`. */
 export type Worktrees = {
-  /** Vorhandener Worktree bleibt mit seinem Stand; sonst neu ab origin/<branch> oder origin/<base>. */
-  prepare(branch: string): Promise<string>
+  /**
+   * Vorhandener Worktree bleibt mit seinem Stand. Sonst neu ab origin/<branch>, origin/<from>
+   * oder origin/<base>, dem ersten, das es gibt.
+   */
+  prepare(branch: string, from?: string): Promise<string>
   check(dir: string): Promise<CheckResult>
   /** false, wenn es nichts zu committen gab */
   commitAll(dir: string, message: string): Promise<boolean>
@@ -16,6 +19,7 @@ export type Worktrees = {
   push(dir: string, branch: string): Promise<void>
   /** Änderungen gegenüber origin/<base> ohne package-lock.json, gekürzt auf MAX_DIFF Zeichen */
   diff(dir: string): Promise<string>
+  /** Entfernt Worktree, lokalen und entfernten Branch */
   remove(branch: string): Promise<void>
 }
 
@@ -27,6 +31,10 @@ export const MAX_DIFF = 150_000
 
 export function branchOf(issue: number): string {
   return `factory/issue-${issue}`
+}
+
+export function qsBranchOf(issue: number): string {
+  return `factory/qs-${issue}`
 }
 
 export function gitWorktrees(config: WorktreeConfig): Worktrees {
@@ -45,12 +53,18 @@ export function gitWorktrees(config: WorktreeConfig): Worktrees {
   }
 
   return {
-    async prepare(branch) {
+    async prepare(branch, from) {
       const path = pathOf(branch)
       if (existsSync(join(path, '.git'))) return path
-      const start = (await hasRemote(branch)) ? `origin/${branch}` : `origin/${config.base}`
+      let start = config.base
+      for (const candidate of [branch, from]) {
+        if (candidate !== undefined && (await hasRemote(candidate))) {
+          start = candidate
+          break
+        }
+      }
       await git(config.productDir, ['worktree', 'prune'])
-      await git(config.productDir, ['worktree', 'add', '-B', branch, path, start])
+      await git(config.productDir, ['worktree', 'add', '-B', branch, path, `origin/${start}`])
       return path
     },
     check: runChecks,
@@ -80,6 +94,9 @@ export function gitWorktrees(config: WorktreeConfig): Worktrees {
       await rm(path, { recursive: true, force: true })
       await git(config.productDir, ['worktree', 'prune'])
       await runFile('git', ['branch', '-D', branch], config.productDir, env)
+      // Ein späterer Neuanfang, etwa nach einem gescheiterten Deployment, beginnt so bei main.
+      // Einen offenen PR des Branches schließt GitHub dabei. Fehlt der Branch, ist das kein Fehler.
+      await runFile('git', ['push', 'origin', '--delete', branch], config.productDir, env)
     },
   }
 }
