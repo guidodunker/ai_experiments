@@ -18,6 +18,8 @@ export type E2e = {
 
 const TAIL = 4000
 const IGNORED = ['test-results/', 'playwright-report/']
+// Farb- und Cursor-Steuerzeichen; die Ausgabe geht als Kommentar nach GitHub.
+const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g
 
 export function realNpm(): Npm {
   const cli = npmCli()
@@ -50,7 +52,7 @@ export function e2eTools(templateDir: string, npm: Npm = realNpm()): E2e {
   async function steps(dir: string, list: [string, string[]][], env?: Record<string, string>): Promise<CheckResult> {
     for (const [step, args] of list) {
       const result = await npm(dir, args, env)
-      if (result.code !== 0) return { ok: false, step, output: result.output.slice(-TAIL) }
+      if (result.code !== 0) return { ok: false, step, output: result.output.replace(ANSI, '').slice(-TAIL) }
     }
     return { ok: true }
   }
@@ -65,9 +67,7 @@ export function e2eTools(templateDir: string, npm: Npm = realNpm()): E2e {
       return steps(dir, list)
     },
     async run(dir, appUrl) {
-      // Ohne FORCE_COLOR=0 stehen Farb- und Cursor-Steuerzeichen in der Ausgabe, die als Kommentar nach GitHub geht.
-      const env = { APP_URL: appUrl, FORCE_COLOR: '0' }
-      return steps(dir, [['e2e', ['exec', '--', 'playwright', 'test', '--reporter=line']]], env)
+      return steps(dir, [['e2e', ['exec', '--', 'playwright', 'test', '--reporter=line']]], { APP_URL: appUrl })
     },
   }
 }

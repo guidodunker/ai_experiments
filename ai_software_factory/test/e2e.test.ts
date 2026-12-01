@@ -66,8 +66,15 @@ test('run: Playwright mit APP_URL', async () => {
   const fake = fakeNpm()
   assert.deepEqual(await e2eTools(TEMPLATE, fake.npm).run(dir, 'http://127.0.0.1:3100'), { ok: true })
   assert.deepEqual(fake.calls, [
-    { args: 'exec -- playwright test --reporter=line', env: { APP_URL: 'http://127.0.0.1:3100', FORCE_COLOR: '0' } },
+    { args: 'exec -- playwright test --reporter=line', env: { APP_URL: 'http://127.0.0.1:3100' } },
   ])
+})
+
+test('run: Steuerzeichen fehlen in der Ausgabe', async () => {
+  const dir = await product({ name: 'p' })
+  const npm: Npm = async () => ({ code: 1, stdout: '', output: '\x1b[1A\x1b[2K  1 \x1b[31mfailed\x1b[39m' })
+  const result = await e2eTools(TEMPLATE, npm).run(dir, 'http://x')
+  assert.equal(result.ok ? '' : result.output, '  1 failed')
 })
 
 test('run: rote Tests', async () => {
