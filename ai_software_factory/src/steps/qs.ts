@@ -4,14 +4,14 @@ import { runRole } from '../agents/role.ts'
 import type { RunSession } from '../agents/types.ts'
 import type { Deployer } from '../deploy/deployer.ts'
 import { countFactoryComments, withMarker } from '../github/markers.ts'
-import type { MergeResult, NewPullRequest } from '../github/types.ts'
-import { BUG_LABEL, renderSpec, withSpec } from '../issue.ts'
+import type { Issue, MergeResult, NewPullRequest } from '../github/types.ts'
+import { BUG_LABEL, renderSpec, requestOf, withSpec } from '../issue.ts'
 import { statusLabel } from '../lifecycle.ts'
 import type { RunRecord } from '../runlog.ts'
 import { numbered } from '../text.ts'
 import type { E2e } from '../workspace/e2e.ts'
 import { qsBranchOf, type Worktrees } from '../workspace/worktree.ts'
-import { describeIssue } from './context.ts'
+import { describeIssue, fence } from './context.ts'
 import { redeploy } from './deploy.ts'
 import type { NewIssueAction, Outcome, StepHandler } from './types.ts'
 
@@ -44,6 +44,15 @@ export type QsDeps = {
   productHead: string
   /** PR des QS-Branches anlegen oder wiederverwenden und mergen, ohne Code-Review */
   publish: (pr: NewPullRequest) => Promise<MergeResult>
+  openIssues: () => Promise<Issue[]>
+}
+
+/** Damit die QS einen bekannten Befund nicht ein zweites Mal als Bug-Issue meldet */
+function knownBugs(issues: Issue[]): string {
+  const bugs = issues.filter((i) => i.labels.includes(BUG_LABEL))
+  if (bugs.length === 0) return ''
+  const lines = bugs.map((i) => `#${i.number} ${i.title}\n${requestOf(i.body)}`)
+  return `\n\n${fence('OFFENE BUG-ISSUES', lines.join('\n\n'))}`
 }
 
 function block(text: string): string {
@@ -120,7 +129,9 @@ export function createQsStep(deps: QsDeps): StepHandler {
       role: ROLE,
       instructions: INSTRUCTIONS,
       cwd: dir,
-      prompt: `Ticket #${issue.number}\n\n${describeIssue(issue, ctx.comments)}\n\nDie App läuft unter ${url}.`,
+      prompt:
+        `Ticket #${issue.number}\n\n${describeIssue(issue, ctx.comments)}` +
+        `${knownBugs(await deps.openIssues())}\n\nDie App läuft unter ${url}.`,
       output: QsOutput,
       env: { APP_URL: url },
     })

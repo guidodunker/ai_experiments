@@ -69,6 +69,13 @@ test('ready-for-dev, main geändert: zurück ins Review, kein Agent, kein Worktr
   assert.deepEqual(outcome.runs, [])
 })
 
+test('ready-for-dev, Bug-Issue der QS: keine erneute Prüfung, auch wenn main sich geändert hat', async () => {
+  const { handler } = step([output])
+  const qsReady = comment(withMarker({ kind: 'ready', role: 'qs', run: 'q1', base: '0000000' }, 'bereit'))
+  const outcome = await handler(ctx('ready-for-dev', [qsReady]))
+  assert.equal(outcome.status, 'code-review')
+})
+
 test('ready-for-dev ohne ready-Marker: erneute Prüfung', async () => {
   const { handler } = step([])
   const outcome = await handler(ctx('ready-for-dev', []))

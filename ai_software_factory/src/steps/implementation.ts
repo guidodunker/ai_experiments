@@ -29,7 +29,8 @@ export function createImplementationStep(deps: ImplementationDeps): StepHandler 
     const { issue } = ctx
     if (ctx.status === 'ready-for-dev') {
       const ready = lastMarker(ctx.comments, 'ready')
-      if (ready?.base !== deps.productHead) {
+      // Bug-Issues der QS hängen an einem konkreten fehlschlagenden Test, nicht am Stand der Spezifikation.
+      if (ready?.role !== 'qs' && ready?.base !== deps.productHead) {
         const text =
           `Das Produkt hat sich seit dem Review geändert (Stand ${ready?.base ?? 'unbekannt'}, ` +
           `jetzt ${deps.productHead}). Die Spezifikation wird gegen den aktuellen Stand geprüft.`

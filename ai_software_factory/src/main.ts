@@ -105,6 +105,7 @@ async function main(): Promise<number> {
           base,
           productHead,
           publish: (pr) => publishAndMerge(api, pr),
+          openIssues: () => api.listOpenIssues(),
         }),
         'qs-blockiert': createQsBlockedStep({ openIssues: () => api.listOpenIssues() }),
         erledigt: closeDoneStep,

@@ -46,7 +46,14 @@ function fakeE2e(runs: CheckResult[], setup: CheckResult) {
   return { e2e, calls }
 }
 
-type Options = { runs?: CheckResult[]; setup?: CheckResult; ahead?: number; running?: boolean[]; merge?: MergeResult }
+type Options = {
+  runs?: CheckResult[]
+  setup?: CheckResult
+  ahead?: number
+  running?: boolean[]
+  merge?: MergeResult
+  open?: ReturnType<typeof issue>[]
+}
 
 function step(outputs: unknown[], options: Options = {}) {
   const fake = fakeSession(outputs)
@@ -65,6 +72,7 @@ function step(outputs: unknown[], options: Options = {}) {
       published.push(pr)
       return options.merge ?? { merged: true, message: '' }
     },
+    openIssues: async () => options.open ?? [],
   })
   return { ...fake, wt, e2e, published, handler }
 }
@@ -101,6 +109,24 @@ test('grün mit flaky-Befund: erledigt, Bug-Issue ohne Blockade', async () => {
   assert.match(created?.body ?? '', /^Gefunden in der QS von #1$/m)
   assert.equal(basisOf(created?.body ?? ''), undefined)
   assert.match(outcome.comments[0] ?? '', /AK5 liest die Liste ohne zu warten/)
+})
+
+test('offene Bug-Issues stehen im Prompt, andere Issues nicht', async () => {
+  const open = [
+    issue(11, ['typ:bug', 'status:ready-for-dev'], 'blockiert #7\n\nFehlschlagender E2E-Test: `e2e/notizen.spec.ts › AK5`'),
+    issue(12, ['status:neu'], 'Export als PDF'),
+  ]
+  const { handler, requests } = step([passed], { open })
+  await handler(ctx())
+  const prompt = requests[0]?.prompt ?? ''
+  assert.match(prompt, /<<<OFFENE BUG-ISSUES\n#11 Ticket 11\nblockiert #7/)
+  assert.doesNotMatch(prompt, /Export als PDF/)
+})
+
+test('ohne offene Bug-Issues kein Block im Prompt', async () => {
+  const { handler, requests } = step([passed])
+  await handler(ctx())
+  assert.doesNotMatch(requests[0]?.prompt ?? '', /OFFENE BUG-ISSUES/)
 })
 
 test('grün ohne neue Tests: kein PR, trotzdem erledigt', async () => {

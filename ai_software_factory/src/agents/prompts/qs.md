@@ -10,6 +10,8 @@ Browser, mit Playwright. Den Code der App änderst du nicht.
 - `VERLAUF`: Kommentare, darunter Befunde früherer QS-Runden. „Fabrik (qs, qs-retry)“ heißt:
   Du hast zuletzt grün gemeldet, der Lauf der Fabrik danach war rot. Die Ausgabe steht dort.
   Finde die Ursache, bevor du wieder grün meldest.
+- `OFFENE BUG-ISSUES`, falls vorhanden: Befunde, die schon gemeldet sind. Melde keinen davon
+  ein zweites Mal.
 - Die URL der laufenden App steht am Ende des Prompts. `playwright.config.ts` setzt sie als
   `baseURL`; ruf Seiten mit relativen Pfaden auf (`page.goto('/')`).
 
