@@ -8,17 +8,21 @@ export type SessionConfig = {
   log: (message: string) => void
   /** Umgebung des Claude-Code-Prozesses: ohne Geheimnisse, ggf. mit OpenRouter-Zugang */
   env: Record<string, string | undefined>
+  /** In Tests ersetzt */
+  query?: typeof query
 }
 
 const TOOLS: Record<Mode, string[]> = {
   read: ['Read', 'Grep', 'Glob'],
   write: ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
+  qs: ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Bash'],
 }
 
 const LIMITS = new Set(['error_max_turns', 'error_max_budget_usd'])
 
 /** Der einzige Ort, der das Agent SDK anfasst. */
 export function agentSdkSession(config: SessionConfig): RunSession {
+  const run = config.query ?? query
   return async (request) => {
     // Greift bei jedem Tool-Aufruf. canUseTool würde lesende Tools nicht sehen.
     const guard: HookCallback = async (input) => {
@@ -36,24 +40,30 @@ export function agentSdkSession(config: SessionConfig): RunSession {
     }
 
     let result: SDKResultMessage | undefined
-    for await (const message of query({
-      prompt: request.prompt,
-      options: {
-        cwd: request.cwd,
-        model: config.model,
-        tools: TOOLS[request.mode],
-        permissionMode: 'dontAsk',
-        // Keine Nutzer- oder Projekteinstellungen, kein CLAUDE.md aus dem Produkt-Repo
-        settingSources: [],
-        systemPrompt: { type: 'preset', preset: 'claude_code', append: request.instructions },
-        outputFormat: { type: 'json_schema', schema: request.schema },
-        maxTurns: request.maxTurns,
-        maxBudgetUsd: request.maxBudgetUsd,
-        hooks: { PreToolUse: [{ hooks: [guard], onFailure: 'block' }] },
-        env: config.env,
-      },
-    })) {
-      if (message.type === 'result') result = message
+    try {
+      for await (const message of run({
+        prompt: request.prompt,
+        options: {
+          cwd: request.cwd,
+          model: config.model,
+          tools: TOOLS[request.mode],
+          permissionMode: 'dontAsk',
+          // Keine Nutzer- oder Projekteinstellungen, kein CLAUDE.md aus dem Produkt-Repo
+          settingSources: [],
+          systemPrompt: { type: 'preset', preset: 'claude_code', append: request.instructions },
+          outputFormat: { type: 'json_schema', schema: request.schema },
+          maxTurns: request.maxTurns,
+          maxBudgetUsd: request.maxBudgetUsd,
+          hooks: { PreToolUse: [{ hooks: [guard], onFailure: 'block' }] },
+          env: { ...config.env, ...request.env },
+        },
+      })) {
+        if (message.type === 'result') result = message
+      }
+    } catch (error) {
+      // Bei einem Fehlerergebnis (z. B. Budget erreicht) endet Claude Code mit Exit-Code ungleich 0,
+      // und das SDK wirft nach der result-Nachricht. Subtyp und Kosten stehen dann in `result`.
+      if (result === undefined) throw error
     }
 
     if (result === undefined) throw new Error('Sitzung ohne Ergebnis beendet.')

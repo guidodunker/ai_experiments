@@ -26,6 +26,37 @@ test('mit Ticket in Arbeit: kein ready-for-dev startet', () => {
   assert.equal(deferred[0]?.reason, 'in Arbeit: #1')
 })
 
+test('merged, deployed und qs zählen als in Arbeit', () => {
+  for (const status of ['merged', 'deployed', 'qs']) {
+    const { deferred } = selectWork([issue(1, [`status:${status}`]), issue(2, ['status:ready-for-dev'])])
+    assert.equal(deferred[0]?.reason, 'in Arbeit: #1', status)
+  }
+})
+
+test('qs-blockiert mit offenem Bug-Issue: Bug-Issue startet vor älteren Tickets', () => {
+  const { work, deferred } = selectWork([
+    issue(1, ['status:qs-blockiert']),
+    issue(2, ['status:ready-for-dev']),
+    issue(3, ['typ:bug', 'status:ready-for-dev'], 'blockiert #1'),
+  ])
+  assert.deepEqual(numbers(work), [1, 3])
+  assert.equal(deferred[0]?.reason, 'zuerst #3')
+})
+
+test('qs-blockiert mit offenem Bug-Issue im Refinement: andere Tickets laufen weiter', () => {
+  const { work } = selectWork([
+    issue(1, ['status:qs-blockiert']),
+    issue(2, ['status:ready-for-dev']),
+    issue(3, ['typ:bug', 'status:wartet-auf-antwort'], 'blockiert #1'),
+  ])
+  assert.deepEqual(numbers(work), [1, 2, 3])
+})
+
+test('qs-blockiert ohne offenes Bug-Issue zählt als in Arbeit', () => {
+  const { deferred } = selectWork([issue(1, ['status:qs-blockiert']), issue(2, ['status:ready-for-dev'])])
+  assert.equal(deferred[0]?.reason, 'in Arbeit: #1')
+})
+
 test('Issues mit unklarem Status bleiben in der Arbeitsliste', () => {
   const { work } = selectWork([issue(1, ['status:quatsch'])])
   assert.deepEqual(numbers(work), [1])

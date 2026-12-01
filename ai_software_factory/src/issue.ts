@@ -19,6 +19,23 @@ export function withSpec(body: string, spec: string): string {
   return `${requestOf(body)}\n\n${SPEC_HEADING}\n\n${spec.trim()}\n`
 }
 
+/** Label der Bug-Issues, die die QS anlegt */
+export const BUG_LABEL = 'typ:bug'
+
+const BLOCKS = /^blockiert #(\d+)\s*$/m
+const BASIS = /^Basis: `(factory\/[\w./-]+)`\s*$/m
+
+/** Ticket, dessen QS dieses Bug-Issue blockiert. Nur im Text vor der Spezifikation. */
+export function blockedIssueOf(body: string): number | undefined {
+  const match = BLOCKS.exec(requestOf(body))
+  return match?.[1] === undefined ? undefined : Number(match[1])
+}
+
+/** Branch mit dem fehlschlagenden E2E-Test, auf dem der Bugfix beginnt */
+export function basisOf(body: string): string | undefined {
+  return BASIS.exec(requestOf(body))?.[1]
+}
+
 export function renderSpec(description: string, acceptanceCriteria: string[]): string {
   return ['### Beschreibung', description.trim(), '', '### Akzeptanzkriterien', numbered(acceptanceCriteria)].join('\n')
 }

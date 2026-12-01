@@ -71,10 +71,10 @@ async function handle(handler: StepHandler, ctx: IssueContext): Promise<Outcome>
 }
 
 /**
- * Das Status-Label kommt zuletzt: Bricht der Tick vorher ab, steht das Issue noch im alten
- * Status, und der nächste Tick wiederholt den Schritt.
+ * Das Status-Label kommt nach allen Inhalten: Bricht der Tick vorher ab, steht das Issue noch im
+ * alten Status, und der nächste Tick wiederholt den Schritt. Liefert die Nummern neuer Issues.
  */
-async function write(api: GitHubApi, issue: Issue, from: Status, outcome: Outcome): Promise<void> {
+async function write(api: GitHubApi, issue: Issue, from: Status, outcome: Outcome): Promise<number[]> {
   for (const body of outcome.comments) await api.addComment(issue.number, body)
   if (outcome.body !== undefined && outcome.body !== issue.body) await api.updateBody(issue.number, outcome.body)
   if (outcome.pr !== undefined) {
@@ -82,10 +82,19 @@ async function write(api: GitHubApi, issue: Issue, from: Status, outcome: Outcom
     const pr = (await api.findPullRequest(wanted.head)) ?? (await api.createPullRequest(wanted))
     for (const body of comments) await api.addComment(pr.number, body)
   }
+  const created: number[] = []
+  for (const { comments, ...wanted } of outcome.issues ?? []) {
+    await api.ensureLabels(wanted.labels)
+    const number = await api.createIssue(wanted)
+    for (const body of comments) await api.addComment(number, body)
+    created.push(number)
+  }
   if (outcome.status !== from) {
     await api.ensureLabels([statusLabel(outcome.status)])
     await api.setLabels(issue.number, withStatus(issue.labels, outcome.status))
   }
+  if (outcome.close === true) await api.closeIssue(issue.number)
+  return created
 }
 
 export async function runTick(deps: TickDeps): Promise<TickSummary> {
@@ -138,15 +147,18 @@ async function tickIssues(deps: TickDeps): Promise<TickSummary> {
     const entries = outcome.runs.map((run) => ({ ...run, time: now().toISOString(), runId, issue: issue.number, status }))
     await appendRuns(deps.runLogPath, entries)
 
+    let created: number[]
     try {
-      await write(deps.api, issue, status, outcome)
+      created = await write(deps.api, issue, status, outcome)
     } catch (error) {
       deps.log(`${name} ${status} → ${outcome.status}: nicht gespeichert: ${message(error)}`)
       summary.failed++
       continue
     }
     if (outcome.status !== status) summary.advanced++
-    deps.log(`${name} ${status} → ${outcome.status}${cost > 0 ? ` (${cost.toFixed(2)} $)` : ''}`)
+    const spent = cost > 0 ? ` (${cost.toFixed(2)} $)` : ''
+    const extra = created.length > 0 ? `, neue Issues: ${created.map((n) => `#${n}`).join(', ')}` : ''
+    deps.log(`${name} ${status} → ${outcome.status}${spent}${extra}`)
   }
   return summary
 }

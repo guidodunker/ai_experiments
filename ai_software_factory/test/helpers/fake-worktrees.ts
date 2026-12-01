@@ -6,8 +6,8 @@ export function fakeWorktrees(options: { checks?: CheckResult[]; ahead?: number;
   const calls: string[] = []
   const checks = [...(options.checks ?? [])]
   const worktrees: Worktrees = {
-    async prepare(branch) {
-      calls.push(`prepare ${branch}`)
+    async prepare(branch, from) {
+      calls.push(`prepare ${branch}${from === undefined ? '' : ` ${from}`}`)
       return `/wt/${branch}`
     },
     async check(dir) {

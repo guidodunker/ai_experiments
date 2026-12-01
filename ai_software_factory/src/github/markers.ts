@@ -12,12 +12,19 @@ export const COMMENT_KINDS = [
   'implemented',
   'changes',
   'merged',
+  'deployed',
+  'deploy-failed',
+  'redeploy',
+  'qs-passed',
+  'qs-failed',
+  'qs-retry',
+  'unblocked',
 ] as const
 export type CommentKind = (typeof COMMENT_KINDS)[number]
 /** `base`: SHA von main zum Zeitpunkt des Kommentars, `none` bei leerem Produkt-Repo */
 export type Marker = { kind: CommentKind; role: string; run: string; base?: string }
 
-const PATTERN = /^<!-- factory:kind=([a-z]+) role=([a-z-]+) run=([A-Za-z0-9-]+)(?: base=([0-9a-f]{7,40}|none))? -->/
+const PATTERN = /^<!-- factory:kind=([a-z-]+) role=([a-z-]+) run=([A-Za-z0-9-]+)(?: base=([0-9a-f]{7,40}|none))? -->/
 
 /**
  * Die Fabrik kommentiert mit dem Token des Menschen; nur der Marker unterscheidet ihre

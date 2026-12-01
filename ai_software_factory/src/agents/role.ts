@@ -4,13 +4,14 @@ import { InvalidOutputError, LimitError } from './errors.ts'
 import type { Mode } from './policy.ts'
 import type { RunSession } from './types.ts'
 
-export type Role = 'refiner' | 'refinement-reviewer' | 'implementer' | 'code-reviewer'
+export type Role = 'refiner' | 'refinement-reviewer' | 'implementer' | 'code-reviewer' | 'qs'
 
 export const ROLE_LIMITS: Record<Role, { mode: Mode; maxTurns: number; maxBudgetUsd: number }> = {
   refiner: { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
-  'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 0.5 },
+  'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 1 },
   implementer: { mode: 'write', maxTurns: 100, maxBudgetUsd: 3 },
   'code-reviewer': { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
+  qs: { mode: 'qs', maxTurns: 80, maxBudgetUsd: 3 },
 }
 
 export type RoleRequest<T> = {
@@ -19,6 +20,7 @@ export type RoleRequest<T> = {
   cwd: string
   prompt: string
   output: z.ZodType<T>
+  env?: Record<string, string>
 }
 
 export type RoleResult<T> = { output: T; run: RunRecord }
@@ -46,6 +48,7 @@ export async function runRole<T>(session: RunSession, request: RoleRequest<T>): 
         prompt: request.prompt,
         schema: outputSchema(request.output),
         ...ROLE_LIMITS[request.role],
+        ...(request.env === undefined ? {} : { env: request.env }),
       })
       cost += result.costUsd
       const parsed = request.output.safeParse(result.output)

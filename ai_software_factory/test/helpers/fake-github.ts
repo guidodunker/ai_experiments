@@ -1,6 +1,6 @@
 import type { Comment, GitHubApi, Issue, NewPullRequest, PullRequest } from '../../src/github/types.ts'
 
-export type FakeIssue = Issue & { comments: Comment[] }
+export type FakeIssue = Issue & { comments: Comment[]; closed?: boolean }
 export type FakePull = PullRequest & NewPullRequest & { comments: string[]; merged: boolean }
 
 let clock = 0
@@ -39,7 +39,9 @@ export function fakeGitHub(issues: FakeIssue[], options: { mergeable?: boolean }
       calls.push(`ensureLabels ${names.join(',')}`)
     },
     async listOpenIssues() {
-      return issues.map(({ comments: _comments, ...rest }) => ({ ...rest, labels: [...rest.labels] }))
+      return issues
+        .filter((i) => i.closed !== true)
+        .map(({ comments: _comments, closed: _closed, ...rest }) => ({ ...rest, labels: [...rest.labels] }))
     },
     async listComments(number) {
       return [...find(number).comments]
@@ -61,6 +63,16 @@ export function fakeGitHub(issues: FakeIssue[], options: { mergeable?: boolean }
     async setLabels(number, labels) {
       calls.push(`setLabels #${number} ${labels.join(',')}`)
       find(number).labels = [...labels]
+    },
+    async createIssue(created) {
+      const number = Math.max(0, ...issues.map((i) => i.number)) + 1
+      calls.push(`createIssue #${number} ${created.title}`)
+      issues.push({ ...created, labels: [...created.labels], number, url: `https://github.com/o/r/issues/${number}`, comments: [] })
+      return number
+    },
+    async closeIssue(number) {
+      calls.push(`closeIssue #${number}`)
+      find(number).closed = true
     },
     async findPullRequest(head) {
       const pull = pulls.find((p) => p.head === head && !p.merged)

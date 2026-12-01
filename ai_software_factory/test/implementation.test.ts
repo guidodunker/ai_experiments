@@ -69,6 +69,13 @@ test('ready-for-dev, main geändert: zurück ins Review, kein Agent, kein Worktr
   assert.deepEqual(outcome.runs, [])
 })
 
+test('ready-for-dev, Bug-Issue der QS: keine erneute Prüfung, auch wenn main sich geändert hat', async () => {
+  const { handler } = step([output])
+  const qsReady = comment(withMarker({ kind: 'ready', role: 'qs', run: 'q1', base: '0000000' }, 'bereit'))
+  const outcome = await handler(ctx('ready-for-dev', [qsReady]))
+  assert.equal(outcome.status, 'code-review')
+})
+
 test('ready-for-dev ohne ready-Marker: erneute Prüfung', async () => {
   const { handler } = step([])
   const outcome = await handler(ctx('ready-for-dev', []))
@@ -107,6 +114,18 @@ test('keine Änderung gegenüber main: Runde zählt, kein Push', async () => {
   assert.equal(outcome.status, 'implementierung')
   assert.match(outcome.comments[0] ?? '', /Keine Änderung/)
   assert.equal(wt.calls.some((c) => c.startsWith('push')), false)
+})
+
+test('Bug-Issue mit Basis: Worktree ab dem QS-Branch', async () => {
+  const { handler, wt } = step([output])
+  const bugBody = withSpec('blockiert #1\nBasis: `factory/qs-1`', '### Beschreibung\nX\n\n### Akzeptanzkriterien\n1. Y')
+  await handler({
+    issue: issue(2, ['typ:bug', 'status:implementierung'], bugBody),
+    comments: [],
+    status: 'implementierung',
+    runId: 'r1',
+  })
+  assert.equal(wt.calls[0], 'prepare factory/issue-2 factory/qs-1')
 })
 
 test('Prompt enthält Spezifikation und Änderungswünsche aus dem Code-Review', async () => {

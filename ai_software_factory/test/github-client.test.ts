@@ -145,6 +145,23 @@ test('mergePullRequest: Squash mit Titel', async () => {
   assert.deepEqual(JSON.parse(calls[0]?.body ?? ''), { merge_method: 'squash', commit_title: '#1 T' })
 })
 
+test('createIssue: POST mit Titel, Text und Labels, liefert die Nummer', async () => {
+  const { api, calls } = client([json(201, { number: 12 })])
+  const number = await api.createIssue({ title: 'Bug: X', body: 'blockiert #1', labels: ['typ:bug'] })
+  assert.equal(number, 12)
+  assert.equal(calls[0]?.method, 'POST')
+  assert.equal(calls[0]?.url, 'https://api.github.com/repos/o/r/issues')
+  assert.deepEqual(JSON.parse(calls[0]?.body ?? ''), { title: 'Bug: X', body: 'blockiert #1', labels: ['typ:bug'] })
+})
+
+test('closeIssue: PATCH auf closed', async () => {
+  const { api, calls } = client([json(200, {})])
+  await api.closeIssue(3)
+  assert.equal(calls[0]?.method, 'PATCH')
+  assert.equal(calls[0]?.url, 'https://api.github.com/repos/o/r/issues/3')
+  assert.deepEqual(JSON.parse(calls[0]?.body ?? ''), { state: 'closed', state_reason: 'completed' })
+})
+
 test('mergePullRequest: 405 ist ein Ergebnis, kein Fehler', async () => {
   const { api } = client([json(405, { message: 'Pull Request is not mergeable' })])
   assert.deepEqual(await api.mergePullRequest(8, '#1 T'), {

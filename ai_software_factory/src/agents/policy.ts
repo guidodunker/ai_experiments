@@ -1,7 +1,7 @@
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 
-/** `read`: Refiner, Reviewer. `write`: Implementierer im Worktree. */
-export type Mode = 'read' | 'write'
+/** `read`: Refiner, Reviewer. `write`: Implementierer im Worktree. `qs`: schreibt nur unter `e2e/`. */
+export type Mode = 'read' | 'write' | 'qs'
 export type PolicyContext = { mode: Mode; cwd: string }
 export type Decision = { allow: true } | { allow: false; reason: string }
 
@@ -33,23 +33,47 @@ function checkWrite(root: string, value: unknown): Decision {
   return first === '.git' ? { allow: false, reason: 'Im .git-Verzeichnis wird nichts geschrieben.' } : ALLOW
 }
 
+function checkE2e(root: string, value: unknown): Decision {
+  const inside = checkPath(root, value, false)
+  if (!inside.allow) return inside
+  return isInside(join(root, 'e2e'), resolve(root, value as string))
+    ? ALLOW
+    : { allow: false, reason: 'Die QS schreibt nur unter e2e/.' }
+}
+
 /**
  * Wörtlich zu vergleichende Kommandos. Die Muster lassen keine Shell-Zeichen zu, also keine
  * Verkettung; git bleibt dem Handler vorbehalten.
  */
-const COMMANDS = [
-  /^npm (test|ci|install|run build|run typecheck)$/,
-  /^npm test -- [\w./-]+$/,
-  /^npm install( (-D|--save-dev))?( (@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~-]+)?)+$/,
-]
+const COMMANDS: Record<'write' | 'qs', { patterns: RegExp[]; hint: string }> = {
+  write: {
+    patterns: [
+      /^npm (test|ci|install|run build|run typecheck)$/,
+      /^npm test -- [\w./-]+$/,
+      /^npm install( (-D|--save-dev))?( (@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*(@[\w.^~-]+)?)+$/,
+    ],
+    hint: 'Erlaubt sind nur: npm test [-- <pfad>], npm run typecheck, npm run build, npm ci, npm install [-D] <paket>…',
+  },
+  qs: {
+    patterns: [/^npx playwright test( [\w./:-]+)*$/],
+    hint: 'Erlaubt ist nur: npx playwright test [<pfad>…]',
+  },
+}
 
-function checkCommand(value: unknown): Decision {
-  const command = typeof value === 'string' ? value.trim() : ''
-  if (COMMANDS.some((pattern) => pattern.test(command))) return ALLOW
-  return {
-    allow: false,
-    reason: 'Erlaubt sind nur: npm test [-- <pfad>], npm run typecheck, npm run build, npm ci, npm install [-D] <paket>…',
-  }
+const CD = /^cd\s+(?:"([^"]+)"|(\S+))\s*&&\s*/
+
+/** Agenten stellen oft `cd <Arbeitsverzeichnis> &&` voran; das ist harmlos, solange es genau dorthin geht. */
+function withoutCd(command: string, cwd: string): string | undefined {
+  const match = CD.exec(command)
+  if (match === null) return command
+  const target = match[1] ?? match[2] ?? ''
+  return relative(cwd, resolve(cwd, target)) === '' ? command.slice(match[0].length) : undefined
+}
+
+function checkCommand(value: unknown, allowed: { patterns: RegExp[]; hint: string }, cwd: string): Decision {
+  const command = withoutCd(typeof value === 'string' ? value.trim() : '', cwd)
+  if (command !== undefined && allowed.patterns.some((pattern) => pattern.test(command))) return ALLOW
+  return { allow: false, reason: allowed.hint }
 }
 
 /** Was hier nicht erlaubt wird, ist verboten. */
@@ -68,9 +92,11 @@ export function decide(tool: string, input: Record<string, unknown>, ctx: Policy
     }
     case 'Write':
     case 'Edit':
-      return ctx.mode === 'write' ? checkWrite(ctx.cwd, input.file_path) : forbidden(tool)
+      if (ctx.mode === 'write') return checkWrite(ctx.cwd, input.file_path)
+      if (ctx.mode === 'qs') return checkE2e(ctx.cwd, input.file_path)
+      return forbidden(tool)
     case 'Bash':
-      return ctx.mode === 'write' ? checkCommand(input.command) : forbidden(tool)
+      return ctx.mode === 'read' ? forbidden(tool) : checkCommand(input.command, COMMANDS[ctx.mode], ctx.cwd)
     case 'StructuredOutput':
       // Über dieses Tool liefert die Sitzung ihr Ergebnis nach `outputFormat`.
       return ALLOW
