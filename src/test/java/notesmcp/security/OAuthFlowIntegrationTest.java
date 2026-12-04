@@ -1,0 +1,141 @@
+package notesmcp.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class OAuthFlowIntegrationTest {
+
+    @TempDir
+    static Path tempDir;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("notes.file", () -> tempDir.resolve("notes.json").toString());
+        registry.add("notes.auth.user", () -> "anna");
+        registry.add("notes.auth.password", () -> "geheim");
+    }
+
+    @LocalServerPort
+    int port;
+
+    private String base() {
+        return "http://127.0.0.1:" + port;
+    }
+
+    private HttpResponse<String> postInitialize(String bearer) throws Exception {
+        var builder = HttpRequest.newBuilder(URI.create(base() + "/mcp"))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18",
+                         "capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"""));
+        if (bearer != null) {
+            builder.header("Authorization", "Bearer " + bearer);
+        }
+        try (var http = HttpClient.newHttpClient()) {
+            return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        try (var http = HttpClient.newHttpClient()) {
+            return http.send(HttpRequest.newBuilder(URI.create(base() + path)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    @Test
+    void mcpOhneTokenLiefert401MitResourceMetadata() throws Exception {
+        var response = postInitialize(null);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.headers().firstValue("WWW-Authenticate")).hasValue(
+                "Bearer resource_metadata=\"" + base() + "/.well-known/oauth-protected-resource\"");
+    }
+
+    @Test
+    void protectedResourceMetadataVerweistAufAuthorizationServer() throws Exception {
+        var response = get("/.well-known/oauth-protected-resource");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var metadata = OAuthTestClient.json(response.body());
+        assertThat(metadata).containsEntry("resource", base() + "/mcp")
+                .containsEntry("authorization_servers", List.of(base()));
+    }
+
+    @Test
+    void authorizationServerMetadataNenntRegistrierungUndPkce() throws Exception {
+        var response = get("/.well-known/oauth-authorization-server");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var metadata = OAuthTestClient.json(response.body());
+        assertThat(metadata).containsEntry("issuer", base())
+                .containsEntry("registration_endpoint", base() + "/oauth2/register")
+                .containsEntry("code_challenge_methods_supported", List.of("S256"))
+                .containsEntry("token_endpoint_auth_methods_supported", List.of("none"))
+                .containsEntry("grant_types_supported", List.of("authorization_code"));
+    }
+
+    @Test
+    void registrierungMitFremderRedirectUriWirdAbgelehnt() throws Exception {
+        var response = new OAuthTestClient(port).register("""
+                {"redirect_uris":["https://evil.example/cb"],"grant_types":["authorization_code"],
+                 "token_endpoint_auth_method":"none"}""");
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(OAuthTestClient.json(response.body())).containsEntry("error", "invalid_redirect_uri");
+    }
+
+    @Test
+    void ganzerFlowLiefertTokenFuerMcp() throws Exception {
+        var token = new OAuthTestClient(port).authorize("anna", "geheim", base() + "/mcp");
+
+        assertThat(token).doesNotContainKey("refresh_token");
+        assertThat(((Number) token.get("expires_in")).longValue()).isBetween(28_000L, 28_800L);
+        assertThat(postInitialize((String) token.get("access_token")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void flowOhneResourceParameterLiefertTokenFuerMcp() throws Exception {
+        String token = OAuthTestClient.accessToken(port, "anna", "geheim", null);
+
+        assertThat(postInitialize(token).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void tokenFuerAndereRessourceWirdAbgelehnt() throws Exception {
+        String token = OAuthTestClient.accessToken(port, "anna", "geheim", "http://example.org/andere");
+
+        var response = postInitialize(token);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.headers().firstValue("WWW-Authenticate").orElseThrow())
+                .contains("error=\"invalid_token\"").contains("resource_metadata=");
+    }
+
+    @Test
+    void ungueltigesTokenWirdAbgelehnt() throws Exception {
+        assertThat(postInitialize("kein.gueltiges.token").statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void falschesPasswortFuehrtZurueckZumLogin() throws Exception {
+        var response = new OAuthTestClient(port).login("anna", "falsch");
+
+        assertThat(OAuthTestClient.location(response)).endsWith("/login?error");
+    }
+}
