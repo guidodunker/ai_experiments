@@ -15,7 +15,8 @@ class LoopbackClientRegistrationValidatorTest {
     private final LoopbackClientRegistrationValidator validator = new LoopbackClientRegistrationValidator();
 
     private static OAuth2ClientRegistration.Builder registration(String redirectUri) {
-        return OAuth2ClientRegistration.builder().redirectUri(redirectUri).grantType("authorization_code");
+        return OAuth2ClientRegistration.builder().redirectUri(redirectUri).grantType("authorization_code")
+                .tokenEndpointAuthenticationMethod("none");
     }
 
     @ParameterizedTest
@@ -45,6 +46,26 @@ class LoopbackClientRegistrationValidatorTest {
         var clientCredentials = registration("http://localhost:1/cb").grantType("client_credentials").build();
 
         assertThatThrownBy(() -> validator.validate(clientCredentials))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("invalid_client_metadata"));
+    }
+
+    @Test
+    void registrierungOhneAuthMethodeWirdAbgelehnt() {
+        var ohneAuthMethode = OAuth2ClientRegistration.builder().redirectUri("http://localhost:1/cb")
+                .grantType("authorization_code").build();
+
+        assertThatThrownBy(() -> validator.validate(ohneAuthMethode))
+                .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("invalid_client_metadata"));
+    }
+
+    @Test
+    void vertraulicheAuthMethodeWirdAbgelehnt() {
+        var clientSecretBasic = registration("http://localhost:1/cb")
+                .tokenEndpointAuthenticationMethod("client_secret_basic").build();
+
+        assertThatThrownBy(() -> validator.validate(clientSecretBasic))
                 .isInstanceOfSatisfying(OAuth2AuthenticationException.class,
                         e -> assertThat(e.getError().getErrorCode()).isEqualTo("invalid_client_metadata"));
     }

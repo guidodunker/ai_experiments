@@ -101,6 +101,15 @@ class OAuthFlowIntegrationTest {
     }
 
     @Test
+    void registrierungOhneAuthMethodeWirdAbgelehnt() throws Exception {
+        var response = new OAuthTestClient(port).register("""
+                {"redirect_uris":["http://127.0.0.1/cb"]}""");
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        assertThat(OAuthTestClient.json(response.body())).containsEntry("error", "invalid_client_metadata");
+    }
+
+    @Test
     void ganzerFlowLiefertTokenFuerMcp() throws Exception {
         var token = new OAuthTestClient(port).authorize("anna", "geheim", base() + "/mcp");
 

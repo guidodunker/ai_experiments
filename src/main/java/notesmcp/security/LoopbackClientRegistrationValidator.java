@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.server.authorization.OAuth2ClientRegistration;
@@ -17,6 +18,8 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
  * Prüft dynamische Client-Registrierungen: Redirect-URIs nur auf {@code http://localhost} oder
  * {@code http://127.0.0.1} ohne Fragment, Grant Types nur {@code authorization_code} und {@code refresh_token}.
  * {@code refresh_token} darf angefragt werden, ausgestellt wird er für öffentliche Clients trotzdem nicht.
+ * Nur öffentliche Clients: {@code token_endpoint_auth_method} muss {@code none} sein. Fehlt die Angabe, gilt nach
+ * RFC 7591 {@code client_secret_basic}, deshalb wird auch eine Registrierung ohne Auth-Methode abgelehnt.
  */
 public class LoopbackClientRegistrationValidator implements Consumer<OAuth2ClientRegistrationAuthenticationContext> {
 
@@ -42,6 +45,10 @@ public class LoopbackClientRegistrationValidator implements Consumer<OAuth2Clien
         Collection<String> grantTypes = registration.getGrantTypes();
         if (grantTypes != null && !ALLOWED_GRANT_TYPES.containsAll(grantTypes)) {
             throw error(INVALID_CLIENT_METADATA, "Erlaubt sind nur authorization_code und refresh_token");
+        }
+        // Fehlt die Angabe, gilt nach RFC 7591 client_secret_basic. Daher auch null ablehnen.
+        if (!ClientAuthenticationMethod.NONE.getValue().equals(registration.getTokenEndpointAuthenticationMethod())) {
+            throw error(INVALID_CLIENT_METADATA, "Erlaubt sind nur öffentliche Clients (token_endpoint_auth_method none)");
         }
     }
 
