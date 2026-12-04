@@ -28,7 +28,8 @@ public class ResourceServerConfig {
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> {})
                         .protectedResourceMetadata(metadata -> metadata.protectedResourceMetadataCustomizer(
-                                builder -> builder.resource(urls.mcpResource()).authorizationServer(urls.issuer()))))
+                                builder -> builder.resource(urls.mcpResource()).authorizationServer(urls.issuer())
+                                        .tlsClientCertificateBoundAccessTokens(false))))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable());
         return http.build();

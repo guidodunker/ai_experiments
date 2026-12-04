@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 
 import com.nimbusds.jose.jwk.JWKSet;
@@ -42,6 +43,15 @@ public class AuthorizationServerConfig {
     /** Öffentliche Clients bekommen von Spring Security kein Refresh-Token, daher eine lange Laufzeit. */
     static final Duration ACCESS_TOKEN_TTL = Duration.ofHours(8);
 
+    /**
+     * Metadaten, die Funktionen ankündigen, die öffentliche Clients hier nicht nutzen können (Revocation und
+     * Introspection nur mit Client-Secret) oder die der Resource Server nicht prüft (DPoP).
+     */
+    private static final Set<String> UNADVERTISED_METADATA = Set.of(
+            "revocation_endpoint", "revocation_endpoint_auth_methods_supported",
+            "introspection_endpoint", "introspection_endpoint_auth_methods_supported",
+            "dpop_signing_alg_values_supported");
+
     @Bean
     ServerUrls serverUrls(AuthProperties properties) {
         return new ServerUrls(properties.issuer());
@@ -65,7 +75,8 @@ public class AuthorizationServerConfig {
                                         .grantTypes(grantTypes -> {
                                             grantTypes.clear();
                                             grantTypes.add(AuthorizationGrantType.AUTHORIZATION_CODE.getValue());
-                                        })))
+                                        })
+                                        .claims(claims -> claims.keySet().removeAll(UNADVERTISED_METADATA))))
                         .clientRegistrationEndpoint(registration -> registration
                                 .openRegistrationAllowed(true)
                                 .authenticationProviders(providers -> providers.forEach(provider -> {

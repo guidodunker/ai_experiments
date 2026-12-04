@@ -75,6 +75,7 @@ class OAuthFlowIntegrationTest {
         var metadata = OAuthTestClient.json(response.body());
         assertThat(metadata).containsEntry("resource", base() + "/mcp")
                 .containsEntry("authorization_servers", List.of(base()));
+        assertThat(metadata.getOrDefault("tls_client_certificate_bound_access_tokens", false)).isEqualTo(false);
     }
 
     @Test
@@ -87,7 +88,10 @@ class OAuthFlowIntegrationTest {
                 .containsEntry("registration_endpoint", base() + "/oauth2/register")
                 .containsEntry("code_challenge_methods_supported", List.of("S256"))
                 .containsEntry("token_endpoint_auth_methods_supported", List.of("none"))
-                .containsEntry("grant_types_supported", List.of("authorization_code"));
+                .containsEntry("grant_types_supported", List.of("authorization_code"))
+                .doesNotContainKeys("revocation_endpoint", "revocation_endpoint_auth_methods_supported",
+                        "introspection_endpoint", "introspection_endpoint_auth_methods_supported",
+                        "dpop_signing_alg_values_supported");
     }
 
     @Test
