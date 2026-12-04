@@ -19,6 +19,7 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
+import notesmcp.security.OAuthTestClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,19 +40,30 @@ class NotesMcpIntegrationTest {
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
     @DynamicPropertySource
-    static void notesFile(DynamicPropertyRegistry registry) {
+    static void properties(DynamicPropertyRegistry registry) {
         registry.add("notes.file", () -> tempDir.resolve("notes.json").toString());
+        registry.add("notes.auth.user", () -> "anna");
+        registry.add("notes.auth.password", () -> "geheim");
     }
 
     @LocalServerPort
     int port;
 
+    /** Ein Token für alle Tests der Klasse; der Server läuft für die ganze Klasse. */
+    private static String accessToken;
+
     private McpSyncClient client;
 
     @BeforeEach
     void connect() throws Exception {
+        if (accessToken == null) {
+            accessToken = OAuthTestClient.accessToken(port, "anna", "geheim", null);
+        }
         Files.deleteIfExists(tempDir.resolve("notes.json"));
-        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port).endpoint("/mcp").build();
+        var transport = HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + port)
+                .endpoint("/mcp")
+                .requestBuilder(HttpRequest.newBuilder().header("Authorization", "Bearer " + accessToken))
+                .build();
         client = McpClient.sync(transport).requestTimeout(Duration.ofSeconds(10)).build();
         client.initialize();
     }
@@ -146,6 +158,7 @@ class NotesMcpIntegrationTest {
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
                 .header("Origin", origin)
+                .header("Authorization", "Bearer " + accessToken)
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
         try (var http = HttpClient.newHttpClient()) {
