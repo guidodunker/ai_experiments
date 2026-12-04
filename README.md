@@ -57,9 +57,13 @@ Token mit anderem Issuer wird abgelehnt.
   (Spring Security 7.2). Ohne gültiges Token antwortet der Server mit `401` und verweist im Header
   `WWW-Authenticate` auf `/.well-known/oauth-protected-resource`.
 - Geprüft werden Signatur, Ablauf, Issuer und Audience. Die Audience muss `<issuer>/mcp` enthalten (RFC 8707).
-- Clients registrieren sich dynamisch über `/oauth2/register` (RFC 7591). Die Registrierung ist offen, aber nur mit
-  Redirect-URIs auf `http://localhost` oder `http://127.0.0.1`. Tokens gibt es erst nach Login des Benutzers. PKCE
-  (S256) ist Pflicht.
+- Clients registrieren sich dynamisch über `/oauth2/register` (RFC 7591). Die Registrierung ist offen, aber nur für
+  öffentliche Clients (`token_endpoint_auth_method` = `none`) und nur mit Redirect-URIs auf `http://localhost` oder
+  `http://127.0.0.1`. Tokens gibt es erst nach Login des Benutzers. PKCE (S256) ist Pflicht.
+- Es gibt keine Consent-Seite. Ein anderer lokaler Benutzer auf demselben Rechner kann selbst einen Client
+  registrieren. Öffnet der Benutzer einen präparierten Link, solange seine Login-Session (30 Minuten) noch gilt,
+  bekommt der fremde Client einen Code und damit ein Token für 8 Stunden. Der Server ist deshalb für Rechner mit nur
+  einem Benutzer gedacht.
 - Es gibt genau einen Benutzer. Das Passwort wird beim Start mit BCrypt gehasht. Fehlgeschlagene Logins stehen als
   `WARN` im Log.
 - Signaturschlüssel, Clients und Autorisierungen liegen nur im Speicher.

@@ -36,11 +36,21 @@ public class OAuthTestClient {
     private final HttpClient http;
 
     public OAuthTestClient(int port) {
-        this.baseUrl = "http://127.0.0.1:" + port;
+        this("http://127.0.0.1:" + port);
+    }
+
+    /** Alle Anfragen gehen an {@code baseUrl}, etwa {@code http://localhost:<port>} für einen anderen Issuer. */
+    public OAuthTestClient(String baseUrl) {
+        this.baseUrl = baseUrl;
         this.http = HttpClient.newBuilder()
                 .cookieHandler(new CookieManager())
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
+    }
+
+    /** Der HTTP-Client mit den Cookies dieses Flows, etwa der Login-Session. */
+    public HttpClient http() {
+        return http;
     }
 
     /** Ganzer Flow bis zum Access-Token. {@code resource} darf {@code null} sein. */
@@ -140,7 +150,7 @@ public class OAuthTestClient {
         return response.headers().firstValue("Location").orElseThrow();
     }
 
-    private static String form(Map<String, String> params) {
+    public static String form(Map<String, String> params) {
         return params.entrySet().stream()
                 .map(e -> URLEncoder.encode(e.getKey(), StandardCharsets.UTF_8) + "="
                         + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))

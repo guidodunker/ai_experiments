@@ -2,15 +2,24 @@ package notesmcp.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.CookieManager;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -37,6 +46,12 @@ class OAuthFlowIntegrationTest {
     }
 
     private HttpResponse<String> postInitialize(String bearer) throws Exception {
+        try (var http = HttpClient.newHttpClient()) {
+            return postInitialize(http, bearer);
+        }
+    }
+
+    private HttpResponse<String> postInitialize(HttpClient http, String bearer) throws Exception {
         var builder = HttpRequest.newBuilder(URI.create(base() + "/mcp"))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
@@ -46,9 +61,7 @@ class OAuthFlowIntegrationTest {
         if (bearer != null) {
             builder.header("Authorization", "Bearer " + bearer);
         }
-        try (var http = HttpClient.newHttpClient()) {
-            return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
-        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> get(String path) throws Exception {
@@ -138,6 +151,59 @@ class OAuthFlowIntegrationTest {
         assertThat(response.statusCode()).isEqualTo(401);
         assertThat(response.headers().firstValue("WWW-Authenticate").orElseThrow())
                 .contains("error=\"invalid_token\"").contains("resource_metadata=");
+    }
+
+    @Test
+    void tokenMitFremdemIssuerWirdAbgelehnt() throws Exception {
+        // Über localhost geholt: der Issuer wird aus der Anfrage-URL abgeleitet und lautet http://localhost:<port>.
+        var token = new OAuthTestClient("http://localhost:" + port).authorize("anna", "geheim", null);
+        String accessToken = (String) token.get("access_token");
+        var claims = OAuthTestClient.json(new String(Base64.getUrlDecoder().decode(accessToken.split("\\.")[1]),
+                StandardCharsets.UTF_8));
+        assertThat(claims).containsEntry("iss", "http://localhost:" + port)
+                .containsEntry("aud", base() + "/mcp");
+
+        var response = postInitialize(accessToken);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+        assertThat(response.headers().firstValue("WWW-Authenticate").orElseThrow()).contains("error=\"invalid_token\"");
+    }
+
+    @Test
+    void loginSessionAlleinReichtNichtFuerMcp() throws Exception {
+        var client = new OAuthTestClient(port);
+        client.login("anna", "geheim");
+        var cookies = ((CookieManager) client.http().cookieHandler().orElseThrow()).getCookieStore().getCookies();
+        assertThat(cookies).as("Login-Session vorhanden").extracting(HttpCookie::getName).contains("JSESSIONID");
+
+        var response = postInitialize(client.http(), null);
+
+        assertThat(response.statusCode()).isEqualTo(401);
+    }
+
+    @ParameterizedTest
+    @MethodSource("authorizeOhneS256")
+    void authorizeOhnePkceMitS256WirdAbgelehnt(Map<String, String> pkceParams) throws Exception {
+        var client = new OAuthTestClient(port);
+        String clientId = client.registerPublicClient();
+        client.login("anna", "geheim");
+        var params = new LinkedHashMap<String, String>();
+        params.put("response_type", "code");
+        params.put("client_id", clientId);
+        params.put("redirect_uri", OAuthTestClient.REDIRECT_URI);
+        params.put("state", "xyz");
+        params.putAll(pkceParams);
+
+        var response = client.get(base() + "/oauth2/authorize?" + OAuthTestClient.form(params));
+
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(302);
+        String location = OAuthTestClient.location(response);
+        assertThat(location).startsWith(OAuthTestClient.REDIRECT_URI).contains("error=invalid_request")
+                .doesNotContain("code=");
+    }
+
+    static Stream<Map<String, String>> authorizeOhneS256() {
+        return Stream.of(Map.of(), Map.of("code_challenge", "abc", "code_challenge_method", "plain"));
     }
 
     @Test

@@ -85,7 +85,7 @@ und wird abgelehnt.
 - `AuthProperties`: fehlendes oder leeres Passwort bricht ab. Defaults für Benutzer und Issuer.
 - `ServerUrls`: konfigurierter Issuer gilt sofort. Ohne Issuer vor dem Start eine Ausnahme, danach `127.0.0.1:<port>`.
 - `LoopbackClientRegistrationValidator`: Loopback-URIs werden angenommen. Fremde Hosts, ein anderes Schema als `http`,
-  URIs mit Fragment und unzulässige Grant Types werden abgelehnt.
+  URIs mit Fragment, unzulässige Grant Types und Auth-Methoden außer `none` (auch eine fehlende) werden abgelehnt.
 - `AudienceTokenCustomizer`: `aud` aus dem `resource`-Parameter, sonst der Default. Andere Token-Typen bleiben
   unverändert.
 
@@ -94,9 +94,13 @@ und wird abgelehnt.
 - `POST /mcp` ohne Token: `401` mit korrektem `WWW-Authenticate`-Header.
 - `/.well-known/oauth-protected-resource` und `/.well-known/oauth-authorization-server` liefern die erwarteten Felder.
 - Registrierung mit fremder Redirect-URI: `400`, `invalid_redirect_uri`.
+- Registrierung ohne `token_endpoint_auth_method`: `400`, `invalid_client_metadata`.
 - Ganzer Flow per HTTP-Client: registrieren, Login mit CSRF-Token, `/oauth2/authorize` mit PKCE, Code aus dem
   Redirect lesen, Token holen. Kein Refresh-Token, `expires_in` etwa 8 Stunden, `/mcp` antwortet mit `200`.
 - Token für eine andere Ressource (`resource=http://example.org/andere`): `401` mit `invalid_token`.
+- Token, das über `localhost` geholt wurde (anderer Issuer): `401` mit `invalid_token`.
+- Login-Session ohne Bearer-Token: `/mcp` antwortet mit `401`.
+- `/oauth2/authorize` ohne PKCE oder mit `code_challenge_method=plain`: Redirect mit `error=invalid_request`, ohne Code.
 - Falsches Passwort: Redirect auf `/login?error`.
 - Der bestehende MCP-Integrationstest (`HttpClientStreamableHttpTransport`) läuft mit Token über alle vier Tools.
 
