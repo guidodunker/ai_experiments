@@ -1,0 +1,32 @@
+server:
+  address: 127.0.0.1
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: notes-mcp
+  main:
+    banner-mode: off
+  ai:
+    mcp:
+      server:
+        name: notes-mcp
+        version: 0.1.0
+        type: SYNC
+        protocol: STREAMABLE
+        streamable-http:
+          mcp-endpoint: /mcp
+        capabilities:
+          tool: true
+          resource: false
+          prompt: false
+          completion: false
+        instructions: >-
+          Notizen-Server: Notizen anlegen (add_note), auflisten (list_notes),
+          durchsuchen (search_notes) und löschen (delete_note).
+
+notes:
+  file: ${NOTES_FILE:~/.notes-mcp/notes.json}
+  allowed-origins:
+    - http://localhost
+    - http://127.0.0.1
