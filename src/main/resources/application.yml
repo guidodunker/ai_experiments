@@ -30,3 +30,7 @@ notes:
   allowed-origins:
     - http://localhost
     - http://127.0.0.1
+  auth:
+    user: ${NOTES_AUTH_USER:}
+    password: ${NOTES_AUTH_PASSWORD:}
+    issuer: ${NOTES_AUTH_ISSUER:}
