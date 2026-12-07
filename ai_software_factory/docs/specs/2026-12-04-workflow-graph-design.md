@@ -84,7 +84,9 @@ Regeln:
 - `maxRounds` ist für `refinement-reviewer`, `implementer`, `code-reviewer` und
   `qs` Pflicht. Für `refiner` ist es verboten, weil der Refiner keine Runden zählt.
 - `prompt` ist ein Pfad relativ zum Repo-Root. Er muss innerhalb des Repos liegen,
-  und die Datei muss existieren.
+  und die Datei muss existieren. Sie muss eine Markdown-Datei (`.md`) sein, damit
+  der Prompt keine Geheimnisse wie `.env` laden kann. Symlinks werden aufgelöst
+  und dürfen nicht aus dem Repo hinausführen.
 
 Bleibt im Code:
 

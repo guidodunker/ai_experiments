@@ -91,7 +91,9 @@ async function main(): Promise<number> {
       const key = `${backend}|${model}`
       let session = sessions.get(key)
       if (session === undefined) {
-        session = agentSdkSession({ model, log, env: backends.get(backend)?.sessionEnv ?? {} })
+        const prepared = backends.get(backend)
+        if (prepared === undefined) throw new Error(`Backend ${backend} nicht vorbereitet`)
+        session = agentSdkSession({ model, log, env: prepared.sessionEnv })
         sessions.set(key, session)
       }
       return session

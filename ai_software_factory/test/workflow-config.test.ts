@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -126,8 +126,16 @@ test('Prompt-Datei fehlt oder liegt außerhalb des Repos', () => {
   assert.match(errorsOf(file((f) => (f.roles.qs.prompt = '../geheim.md'))), /^roles\.qs\.prompt: muss relativ/m)
 })
 
+test('Prompt muss eine Markdown-Datei sein, auch wenn die Datei existiert', () => {
+  assert.match(errorsOf(file((f) => (f.roles.qs.prompt = '.env.example'))), /^roles\.qs\.prompt: muss eine Markdown-Datei/m)
+})
+
 test('Prompt ist ein Verzeichnis', () => {
-  assert.match(errorsOf(file((f) => (f.roles.qs.prompt = 'src'))), /^roles\.qs\.prompt: keine lesbare Datei/m)
+  const root = mkdtempSync(join(tmpdir(), 'workflow-'))
+  mkdirSync(join(root, 'ordner.md'))
+  const result = parseWorkflowConfig(file((f) => (f.roles.qs.prompt = 'ordner.md')), root, {})
+  assert.ok(!result.ok, 'Fehler erwartet')
+  assert.match(result.errors.join('\n'), /^roles\.qs\.prompt: keine lesbare Datei/m)
 })
 
 test('ungültiges FACTORY_BACKEND und Schemafehler werden zusammen gemeldet', () => {

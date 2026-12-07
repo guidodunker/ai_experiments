@@ -30,6 +30,14 @@ export function createUiServer(options: { root: string; env: Env }): Server {
       response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' })
       response.end(body)
     }
+    // Schutz vor DNS-Rebinding: nur Aufrufe über die Loopback-Namen (Port egal).
+    let hostname = ''
+    try {
+      hostname = new URL('http://' + (request.headers.host ?? '')).hostname
+    } catch {
+      // bleibt leer und wird abgewiesen
+    }
+    if (hostname !== '127.0.0.1' && hostname !== 'localhost') return send(403, 'text/plain; charset=utf-8', 'Falscher Host')
     const routes: Record<string, () => void> = {
       '/': () => send(200, 'text/html; charset=utf-8', readFileSync(PAGE)),
       '/api/workflow': () =>

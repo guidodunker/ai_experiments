@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -44,6 +45,23 @@ test('GET /api/workflow mit ungültiger Datei: Graph ohne Parameter und Fehler',
     assert.ok(body.errors.length > 0)
     assert.equal(body.graph.nodes.length, 13)
     assert.equal(body.graph.nodes.some((n: any) => n.params !== undefined), false)
+  } finally {
+    await ui.close()
+  }
+})
+
+test('fremder Host-Header wird abgewiesen (DNS-Rebinding)', async () => {
+  const ui = await serve(ROOT)
+  try {
+    const status = await new Promise<number>((done, fail) => {
+      const req = httpRequest(ui.url('/api/workflow'), { headers: { host: 'evil.example' } }, (res) => {
+        res.resume()
+        done(res.statusCode ?? 0)
+      })
+      req.on('error', fail)
+      req.end()
+    })
+    assert.equal(status, 403)
   } finally {
     await ui.close()
   }

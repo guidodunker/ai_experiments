@@ -8,7 +8,6 @@ import { numbered } from '../text.ts'
 import { describeIssue } from './context.ts'
 import type { StepHandler } from './types.ts'
 
-
 export const RefinerOutput = z.object({
   description: z.string().min(1),
   acceptanceCriteria: z.array(z.string().min(1)).min(1),

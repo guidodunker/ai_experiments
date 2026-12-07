@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
@@ -134,6 +134,11 @@ export function parseWorkflowConfig(text: string, root: string, env: Env): LoadR
   }
 }
 
+function isOutside(root: string, absolute: string): boolean {
+  const fromRoot = relative(root, absolute)
+  return fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)
+}
+
 function resolveRole(
   role: Role,
   entry: RoleEntry,
@@ -164,10 +169,14 @@ function resolveRole(
     modelSource = 'backend'
   }
 
+  const outside = `roles.${role}.prompt: muss relativ zum Repo-Root sein und darin liegen: ${entry.prompt}`
   const absolute = resolve(root, entry.prompt)
-  const fromRoot = relative(root, absolute)
-  if (isAbsolute(entry.prompt) || fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) {
-    errors.push(`roles.${role}.prompt: muss relativ zum Repo-Root sein und darin liegen: ${entry.prompt}`)
+  if (isAbsolute(entry.prompt) || isOutside(root, absolute)) {
+    errors.push(outside)
+    return undefined
+  }
+  if (!entry.prompt.toLowerCase().endsWith('.md')) {
+    errors.push(`roles.${role}.prompt: muss eine Markdown-Datei (.md) sein: ${entry.prompt}`)
     return undefined
   }
   if (!existsSync(absolute)) {
@@ -176,6 +185,11 @@ function resolveRole(
   }
   let instructions: string
   try {
+    // Symlinks im Repo dürfen nicht aus dem Repo hinausführen.
+    if (isOutside(realpathSync(root), realpathSync(absolute))) {
+      errors.push(outside)
+      return undefined
+    }
     if (!statSync(absolute).isFile()) throw new Error('keine Datei')
     instructions = readFileSync(absolute, 'utf8')
   } catch {

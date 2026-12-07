@@ -101,7 +101,9 @@
   async function render() {
     const target = document.getElementById('graph')
     const text = mermaidText(data.graph, document.getElementById('escalation').checked)
-    const { svg, bindFunctions } = await mermaid.render('workflow' + ++renders, text)
+    const mine = ++renders
+    const { svg, bindFunctions } = await mermaid.render('workflow' + mine, text)
+    if (mine !== renders) return // ein neuerer Render läuft schon
     target.innerHTML = svg
     if (bindFunctions) bindFunctions(target)
   }
@@ -110,6 +112,11 @@
     const errors = document.getElementById('errors')
     try {
       const response = await fetch('/api/workflow', { cache: 'no-store' })
+      if (!response.ok) {
+        errors.textContent = 'Workflow nicht ladbar: ' + (await response.text())
+        errors.style.display = 'block'
+        return
+      }
       data = await response.json()
       errors.textContent = data.errors.length ? 'workflow.yaml ist ungültig:\n' + data.errors.join('\n') : ''
       errors.style.display = data.errors.length ? 'block' : 'none'
