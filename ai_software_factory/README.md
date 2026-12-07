@@ -16,7 +16,9 @@ Merge, lokales Deployment und QS mit Playwright. Fehler aus der QS kommen als Bu
    - `FACTORY_REPO=<owner>/factory-notes`
    - `GITHUB_TOKEN`: Fine-grained Token für dieses Repo mit *Issues*, *Contents* und
      *Pull requests*, jeweils *Read and write*
-   - `OPENROUTER_API_KEY` oder `FACTORY_BACKEND=claude-login`
+   - `OPENROUTER_API_KEY`: nötig, sobald mindestens eine Rolle in `workflow.yaml` auf
+     `openrouter` läuft (Default). Läuft keine Rolle darauf, genügt `FACTORY_BACKEND=claude-login`.
+     Siehe „Workflow konfigurieren und anzeigen“.
    - optional `FACTORY_APP_PORT` (Default 3100): Port der lokal deployten App
 4. Die erste QS lädt Chromium für Playwright herunter (rund 150 MB).
 
@@ -50,6 +52,9 @@ du als Kommentar, der nächste Tick nimmt die Antwort auf.
 | `erledigt` | Ende. Das Issue ist geschlossen. |
 | `eskaliert` | Die Fabrik kommt nicht weiter. Grund im letzten Kommentar. Fortsetzen: Status-Label von Hand ändern. |
 
+Rundenlimits und Budgets: siehe `workflow.yaml`. Die „3 Runden“ in der Tabelle sind der
+Default von `maxRounds`.
+
 Laufzeitdaten (alle in `.gitignore`):
 - `runs.jsonl`: eine Zeile je Agentenlauf mit Issue, Status, Rolle, Kosten, Dauer
 - `factory.log`: Konsolenausgabe mit Zeitstempel
@@ -58,6 +63,28 @@ Laufzeitdaten (alle in `.gitignore`):
 - `work/deploy`: Releases der App, ihre Datenbank (`data/app.db`) und `current.json` mit PID
   und Stand. Die App läuft nach dem Tick weiter. Stoppen:
   `Stop-Process -Id (Get-Content work/deploy/current.json | ConvertFrom-Json).pid`
+
+## Workflow konfigurieren und anzeigen
+
+Die Parameter jeder Rolle stehen in `workflow.yaml`: Modell, Backend, `maxTurns`,
+`maxBudgetUsd`, Rundenlimit (`maxRounds`) und Prompt-Datei. Ist die Datei ungültig,
+bricht `npm run tick` vor jedem Agentenlauf mit Exit-Code 2 ab und nennt die Fehler.
+
+Vorrang für Modell und Backend: Angabe der Rolle, dann `FACTORY_MODEL`/`FACTORY_BACKEND`,
+dann `defaults`. Modellnamen hängen am Backend (`anthropic/claude-opus-5` über OpenRouter,
+`claude-opus-5` über den Login). Ein Modell aus `defaults` oder `FACTORY_MODEL` gilt darum
+nur für Rollen mit dem passenden Backend, sonst das Default-Modell des Backends.
+
+Status und Übergänge stehen weiter in `src/lifecycle.ts`, der Modus einer Rolle
+(read, write, qs) in `src/agents/role.ts`.
+
+```powershell
+npm run ui
+```
+
+zeigt den Workflow als Graph unter `http://127.0.0.1:4310/` (Port: `FACTORY_UI_PORT`).
+Ein Klick auf einen Agent-Knoten zeigt die Parameter seiner Rolle. Die Ansicht liest
+`workflow.yaml` bei jedem „Neu laden“ und ändert nichts.
 
 ## Tests
 

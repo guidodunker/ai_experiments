@@ -245,6 +245,6 @@ Manueller Nachweis Ende zu Ende, als Demo-Skript im README:
 
 - Zerlegung großer Anforderungen in Unter-Issues
 - Dauerprozess oder Polling
-- Eigene Web-Oberfläche
+- Eigene Web-Oberfläche über die lesende Workflow-Ansicht hinaus (siehe docs/specs/2026-12-04-workflow-graph-design.md)
 - Parallele Bearbeitung mehrerer Tickets innerhalb eines Ticks
 - Metriken-Dashboard

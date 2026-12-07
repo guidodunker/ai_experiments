@@ -78,6 +78,8 @@ Regeln:
   `defaults.backend` ist. Sonst gilt das Default-Modell je Backend aus
   `src/agents/backend.ts`, sofern weder Rolle noch `FACTORY_MODEL` ein Modell
   nennen.
+- Aus demselben Grund gilt `FACTORY_MODEL` nur für Rollen, deren Backend gleich
+  dem Basis-Backend ist (`FACTORY_BACKEND`, sonst `defaults.backend`).
 - `maxTurns` und `maxRounds` sind ganze Zahlen ≥ 1, `maxBudgetUsd` ist eine Zahl > 0.
 - `maxRounds` ist für `refinement-reviewer`, `implementer`, `code-reviewer` und
   `qs` Pflicht. Für `refiner` ist es verboten, weil der Refiner keine Runden zählt.
@@ -98,8 +100,8 @@ Bleibt im Code:
 - `loadWorkflowConfig(root, env)` liest `workflow.yaml`, prüft sie mit einem
   zod-Schema und löst Modell, Backend und Prompt-Text je Rolle auf.
 - Ergebnis je Rolle: `{ model, backend, modelSource, maxTurns, maxBudgetUsd,
-  maxRounds?, promptPath, instructions }`. `modelSource` ist `role`, `env` oder
-  `defaults` und dient der Anzeige.
+  maxRounds?, promptPath, instructions }`. `modelSource` ist `role`, `env`,
+  `defaults` oder `backend` (Default-Modell des Backends) und dient der Anzeige.
 - Fehler liefern Pfad und Grund je Feld, zum Beispiel
   `roles.qs.maxRounds: muss ganze Zahl ≥ 1 sein`.
 
@@ -120,7 +122,7 @@ arbeitet, seine Rolle zu:
 
 ### Umbau bestehender Module
 
-- `ROLE_LIMITS` in `src/agents/role.ts` enthält nur noch `mode`. `runRole`
+- `ROLE_LIMITS` in `src/agents/role.ts` wird zu `ROLE_MODES` und enthält nur noch `mode`. `runRole`
   bekommt `maxTurns` und `maxBudgetUsd` aus der Rollenkonfiguration.
 - `MAX_REVIEW_ROUNDS`, `MAX_IMPLEMENTATION_ROUNDS`, `MAX_CODE_REVIEW_ROUNDS` und
   `MAX_QS_ROUNDS` entfallen. Die `create…Step`-Funktionen erhalten die
@@ -129,8 +131,8 @@ arbeitet, seine Rolle zu:
   sondern bekommen `instructions` aus der Konfiguration.
 - `main.ts` lädt die Konfiguration vor Lock und Sitzungen. Es baut je
   unterschiedlichem Paar aus Backend und Modell eine Session und gibt jedem
-  Schritt die Session seiner Rolle. `chooseBackend` wird dafür je Backend
-  aufgerufen; die Prüfung auf `OPENROUTER_API_KEY` greift nur, wenn eine Rolle
+  Schritt die Session seiner Rolle. `chooseBackend` wird zu
+  `prepareBackend(backend, env, root)` und je verwendetem Backend aufgerufen; die Prüfung auf `OPENROUTER_API_KEY` greift nur, wenn eine Rolle
   `openrouter` nutzt.
 
 ### `src/workflow/graph.ts`
@@ -181,18 +183,18 @@ arbeitet, seine Rolle zu:
 
 `node:test`, wie im Rest des Projekts.
 
-- `test/workflow/config.test.ts`
+- `test/workflow-config.test.ts`
   - Die mitgelieferte `workflow.yaml` ist gültig und ergibt genau die bisherigen
     Werte aus `ROLE_LIMITS` und den `MAX_*_ROUNDS`-Konstanten.
   - Fehler bei: fehlender Rolle, unbekannter Rolle, `maxTurns: 0`, negativem
     Budget, fehlendem `maxRounds` bei `qs`, `maxRounds` beim `refiner`,
     fehlender Prompt-Datei, Prompt-Pfad außerhalb des Repos.
   - Vorrang: Rolle vor Umgebung vor `defaults`.
-- `test/workflow/graph.test.ts`
+- `test/workflow-graph.test.ts`
   - Jeder Status ist genau ein Knoten, jede Kante aus `NEXT` ist genau eine Kante.
   - Jeder `agent`-Knoten trägt Parameter.
   - `loop`- und `escalation`-Markierungen stimmen.
-- `test/ui/server.test.ts`
+- `test/ui-server.test.ts`
   - Server auf freiem Port, `GET /api/workflow` mit gültiger und mit ungültiger
     Datei, 404 für unbekannte Pfade.
 - Bestehende Schritt-Tests übergeben eine Test-Rollenkonfiguration statt die
