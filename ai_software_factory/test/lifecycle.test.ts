@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { assertTransition, statusOf, withStatus, type Status } from '../src/lifecycle.ts'
+import { assertTransition, nextStatuses, statusOf, withStatus, type Status } from '../src/lifecycle.ts'
 
 const allowed: [Status, Status][] = [
   ['neu', 'refinement-review'],
@@ -69,4 +69,9 @@ test('statusOf: unbekanntes oder doppeltes Status-Label ist unklar', () => {
 
 test('withStatus ersetzt nur das Status-Label', () => {
   assert.deepEqual(withStatus(['typ:bug', 'status:neu'], 'refinement-review'), ['typ:bug', 'status:refinement-review'])
+})
+
+test('nextStatuses liefert die erlaubten Folgestatus', () => {
+  assert.deepEqual(nextStatuses('qs-blockiert'), ['qs'])
+  assert.deepEqual(nextStatuses('erledigt'), [])
 })

@@ -39,6 +39,10 @@ export function isStatus(value: string): value is Status {
   return (STATUSES as readonly string[]).includes(value)
 }
 
+export function nextStatuses(status: Status): readonly Status[] {
+  return NEXT[status]
+}
+
 /** Ohne Status-Label gilt ein Issue als `neu`. Unbekannte oder mehrere Status-Labels: undefined. */
 export function statusOf(labels: string[]): Status | undefined {
   const values = labels.filter((label) => label.startsWith(PREFIX)).map((label) => label.slice(PREFIX.length))
