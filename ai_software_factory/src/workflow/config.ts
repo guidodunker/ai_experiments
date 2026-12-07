@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parse } from 'yaml'
 import { z } from 'zod'
 import { BACKENDS, DEFAULT_MODEL, isBackend, type Backend } from '../agents/backend.ts'
@@ -96,20 +96,20 @@ export function parseWorkflowConfig(text: string, root: string, env: Env): LoadR
   } catch (error) {
     return { ok: false, errors: [`${WORKFLOW_FILE}: ${(error as Error).message}`] }
   }
-  const envBackend = setting(env, 'FACTORY_BACKEND')
-  if (envBackend !== undefined && !isBackend(envBackend)) {
-    return { ok: false, errors: [`FACTORY_BACKEND=${envBackend} ist unbekannt. Erlaubt: ${BACKENDS.join(', ')}.`] }
+  const envName = setting(env, 'FACTORY_BACKEND')
+  const errors: string[] = []
+  let envBackend: Backend | undefined
+  if (envName !== undefined) {
+    if (isBackend(envName)) envBackend = envName
+    else errors.push(`FACTORY_BACKEND=${envName} ist unbekannt. Erlaubt: ${BACKENDS.join(', ')}.`)
   }
   const parsed = WorkflowFile.safeParse(raw)
   if (!parsed.success) {
-    return {
-      ok: false,
-      errors: parsed.error.issues.map((i) => `${i.path.map(String).join('.') || WORKFLOW_FILE}: ${i.message}`),
-    }
+    errors.push(...parsed.error.issues.map((i) => `${i.path.map(String).join('.') || WORKFLOW_FILE}: ${i.message}`))
   }
+  if (!parsed.success || errors.length > 0) return { ok: false, errors }
 
   const file = parsed.data
-  const errors: string[] = []
   const resolved = {} as Record<Role, RoleConfig>
   for (const role of ROLES) {
     const config = resolveRole(role, file.roles[role], file, envBackend, setting(env, 'FACTORY_MODEL'), root, errors)
@@ -166,12 +166,20 @@ function resolveRole(
 
   const absolute = resolve(root, entry.prompt)
   const fromRoot = relative(root, absolute)
-  if (isAbsolute(entry.prompt) || fromRoot.startsWith('..') || isAbsolute(fromRoot)) {
+  if (isAbsolute(entry.prompt) || fromRoot === '..' || fromRoot.startsWith('..' + sep) || isAbsolute(fromRoot)) {
     errors.push(`roles.${role}.prompt: muss relativ zum Repo-Root sein und darin liegen: ${entry.prompt}`)
     return undefined
   }
   if (!existsSync(absolute)) {
     errors.push(`roles.${role}.prompt: Datei fehlt: ${entry.prompt}`)
+    return undefined
+  }
+  let instructions: string
+  try {
+    if (!statSync(absolute).isFile()) throw new Error('keine Datei')
+    instructions = readFileSync(absolute, 'utf8')
+  } catch {
+    errors.push(`roles.${role}.prompt: keine lesbare Datei: ${entry.prompt}`)
     return undefined
   }
   return {
@@ -181,6 +189,6 @@ function resolveRole(
     maxTurns: entry.maxTurns,
     maxBudgetUsd: entry.maxBudgetUsd,
     promptPath: entry.prompt,
-    instructions: readFileSync(absolute, 'utf8'),
+    instructions,
   }
 }

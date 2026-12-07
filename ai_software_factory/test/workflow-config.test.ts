@@ -102,7 +102,7 @@ test('fehlende Rolle', () => {
 })
 
 test('unbekannte Rolle', () => {
-  assert.match(errorsOf(file((f) => (f.roles['code-reveiwer'] = f.roles['code-reviewer']))), /code-reveiwer/)
+  assert.match(errorsOf(file((f) => (f.roles['code-reveiwer'] = f.roles['code-reviewer']))), /^roles: .*code-reveiwer/m)
 })
 
 test('maxTurns 0 und negatives Budget', () => {
@@ -124,6 +124,39 @@ test('maxRounds fehlt bei qs, ist beim refiner verboten', () => {
 test('Prompt-Datei fehlt oder liegt außerhalb des Repos', () => {
   assert.match(errorsOf(file((f) => (f.roles.qs.prompt = 'src/agents/prompts/gibtsnicht.md'))), /^roles\.qs\.prompt: Datei fehlt/m)
   assert.match(errorsOf(file((f) => (f.roles.qs.prompt = '../geheim.md'))), /^roles\.qs\.prompt: muss relativ/m)
+})
+
+test('Prompt ist ein Verzeichnis', () => {
+  assert.match(errorsOf(file((f) => (f.roles.qs.prompt = 'src'))), /^roles\.qs\.prompt: keine lesbare Datei/m)
+})
+
+test('ungültiges FACTORY_BACKEND und Schemafehler werden zusammen gemeldet', () => {
+  const errors = errorsOf(
+    file((f) => {
+      f.roles.refiner.maxTurns = 0
+    }),
+    { FACTORY_BACKEND: 'bedrock' },
+  )
+  assert.match(errors, /FACTORY_BACKEND=bedrock ist unbekannt/)
+  assert.match(errors, /^roles\.refiner\.maxTurns:/m)
+})
+
+test('defaults.backend claude-login ohne defaults.model, Rolle mit openrouter', () => {
+  const c = configOf(
+    file((f) => {
+      f.defaults.backend = 'claude-login'
+      delete f.defaults.model
+      f.roles.qs.backend = 'openrouter'
+    }),
+  )
+  assert.equal(c.qs.model, 'anthropic/claude-opus-5')
+  assert.equal(c.qs.modelSource, 'backend')
+  assert.equal(c.refiner.model, 'claude-opus-5')
+  assert.equal(c.refiner.modelSource, 'backend')
+})
+
+test('Prompt-Datei mit Namen ..notes.md im Repo ist erlaubt (nur nicht vorhanden)', () => {
+  assert.match(errorsOf(file((f) => (f.roles.qs.prompt = '..notes.md'))), /^roles\.qs\.prompt: Datei fehlt/m)
 })
 
 test('kaputtes YAML', () => {
