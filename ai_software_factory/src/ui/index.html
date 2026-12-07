@@ -54,10 +54,13 @@
     // Mermaid-IDs ohne Bindestriche: n0, n1, … in der Reihenfolge der Knoten
     const ids = new Map(graph.nodes.map((node, i) => [node.id, 'n' + i]))
     const lines = ['flowchart TB']
+    // Ohne Eskalationskanten stünde das Ziel `eskaliert` unverbunden im Graphen.
+    const hidden = new Set(showEscalation ? [] : graph.edges.filter((e) => e.escalation).map((e) => e.to))
     for (const node of graph.nodes) {
+      if (hidden.has(node.id)) continue
       const id = ids.get(node.id)
       const [open, close] = SHAPE[node.kind]
-      const label = node.role ? `${node.id}<br/><small>${node.role}</small>` : node.id
+      const label = node.role && node.role !== node.id ? `${node.id}<br/><small>${node.role}</small>` : node.id
       lines.push(`  ${id}${open}"${label}"${close}`, `  class ${id} ${node.kind}`)
       if (node.kind === 'agent') lines.push(`  click ${id} showNode`)
     }
