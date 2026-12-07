@@ -4,11 +4,14 @@ import { markerOf, withMarker } from '../src/github/markers.ts'
 import type { Comment } from '../src/github/types.ts'
 import { withSpec } from '../src/issue.ts'
 import type { Status } from '../src/lifecycle.ts'
-import { MAX_IMPLEMENTATION_ROUNDS, createImplementationStep } from '../src/steps/implementation.ts'
+import { createImplementationStep } from '../src/steps/implementation.ts'
 import type { CheckResult } from '../src/workspace/checks.ts'
 import { comment, issue } from './helpers/fake-github.ts'
+import { testRole } from './helpers/role-config.ts'
 import { fakeSession } from './helpers/fake-session.ts'
 import { fakeWorktrees } from './helpers/fake-worktrees.ts'
+
+const ROLE = testRole('implementer')
 
 const body = withSpec('Notizen anlegen', '### Beschreibung\nX\n\n### Akzeptanzkriterien\n1. Wenn A, dann B.')
 const output = { summary: 'Notizen-API mit Tests.', testsRun: ['npm test: 5 bestanden'] }
@@ -27,6 +30,7 @@ function step(outputs: unknown[], options: { checks?: CheckResult[]; ahead?: num
   const fake = fakeSession(outputs)
   const wt = fakeWorktrees(options)
   const handler = createImplementationStep({
+    role: ROLE,
     session: fake.session,
     worktrees: wt.worktrees,
     base: 'main',
@@ -93,7 +97,7 @@ test('Prüfung rot: bleibt in implementierung, Runde 1, kein Commit', async () =
   const outcome = await handler(ctx('implementierung', []))
   assert.equal(outcome.status, 'implementierung')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'failed')
-  assert.match(outcome.comments[0] ?? '', new RegExp(`Implementierungsrunde 1 von ${MAX_IMPLEMENTATION_ROUNDS}`))
+  assert.match(outcome.comments[0] ?? '', new RegExp(`Implementierungsrunde 1 von ${ROLE.maxRounds}`))
   assert.match(outcome.comments[0] ?? '', /`test`[\s\S]*1 failed/)
   assert.equal(wt.calls.some((c) => c.startsWith('commit') || c.startsWith('push')), false)
   assert.equal(outcome.pr, undefined)
@@ -102,7 +106,7 @@ test('Prüfung rot: bleibt in implementierung, Runde 1, kein Commit', async () =
 
 test('Prüfung rot in der letzten Runde: eskaliert', async () => {
   const { handler } = step([output], { checks: [{ ok: false, step: 'build', output: 'x' }] })
-  const previous = Array.from({ length: MAX_IMPLEMENTATION_ROUNDS - 1 }, (_, i) => failedComment(i + 1))
+  const previous = Array.from({ length: ROLE.maxRounds - 1 }, (_, i) => failedComment(i + 1))
   const outcome = await handler(ctx('implementierung', previous))
   assert.equal(outcome.status, 'eskaliert')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'escalated')
@@ -135,5 +139,5 @@ test('Prompt enthält Spezifikation und Änderungswünsche aus dem Code-Review',
   const prompt = requests[0]?.prompt ?? ''
   assert.match(prompt, /<<<SPEZIFIKATION/)
   assert.match(prompt, /SQL ohne Parameter/)
-  assert.match(requests[0]?.instructions ?? '', /Implementierer/)
+  assert.equal(requests[0]?.instructions, 'Anweisungen für implementer')
 })

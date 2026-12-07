@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { runRole } from '../agents/role.ts'
 import type { RunSession } from '../agents/types.ts'
@@ -8,12 +7,10 @@ import type { Status } from '../lifecycle.ts'
 import type { RunRecord } from '../runlog.ts'
 import { numbered } from '../text.ts'
 import { describeIssue, fence } from './context.ts'
+import type { RoundRoleConfig } from '../workflow/config.ts'
 import type { Outcome, StepHandler } from './types.ts'
 
-const INSTRUCTIONS = readFileSync(new URL('../agents/prompts/refinement-reviewer.md', import.meta.url), 'utf8')
 const ROLE = 'refinement-reviewer'
-
-export const MAX_REVIEW_ROUNDS = 3
 
 export const ReviewerOutput = z
   .object({
@@ -25,7 +22,13 @@ export const ReviewerOutput = z
   .refine((o) => o.verdict !== 'ask' || o.questions.length > 0, { message: 'ask braucht questions' })
 
 /** `productHead`: SHA von main beim Review, landet im ready-Marker */
-export type RefinementReviewDeps = { session: RunSession; cwd: string; definitionOfReady: string; productHead: string }
+export type RefinementReviewDeps = {
+  session: RunSession
+  cwd: string
+  definitionOfReady: string
+  productHead: string
+  role: RoundRoleConfig
+}
 
 export function createRefinementReviewStep(deps: RefinementReviewDeps): StepHandler {
   return async (ctx) => {
@@ -41,7 +44,7 @@ export function createRefinementReviewStep(deps: RefinementReviewDeps): StepHand
 
     const { output, run } = await runRole(deps.session, {
       role: ROLE,
-      instructions: INSTRUCTIONS,
+      settings: deps.role,
       cwd: deps.cwd,
       prompt: `${fence('DEFINITION_OF_READY', deps.definitionOfReady)}\n\n${describeIssue(ctx.issue, ctx.comments)}`,
       output: ReviewerOutput,
@@ -66,11 +69,11 @@ export function createRefinementReviewStep(deps: RefinementReviewDeps): StepHand
         )
       case 'revise': {
         const round = countFactoryComments(ctx.comments, 'review', ROLE) + 1
-        if (round >= MAX_REVIEW_ROUNDS) {
+        if (round >= deps.role.maxRounds) {
           return reply(
             'eskaliert',
             'escalated',
-            `Nach ${MAX_REVIEW_ROUNDS} Review-Runden nicht bereit:\n\n${numbered(output.findings)}\n\n` +
+            `Nach ${deps.role.maxRounds} Review-Runden nicht bereit:\n\n${numbered(output.findings)}\n\n` +
               'Zum Fortsetzen ein anderes Status-Label setzen.',
             [run],
           )
@@ -78,7 +81,7 @@ export function createRefinementReviewStep(deps: RefinementReviewDeps): StepHand
         return reply(
           'refinement',
           'review',
-          `Review-Runde ${round} von ${MAX_REVIEW_ROUNDS}, nicht bereit:\n\n${numbered(output.findings)}`,
+          `Review-Runde ${round} von ${deps.role.maxRounds}, nicht bereit:\n\n${numbered(output.findings)}`,
           [run],
         )
       }

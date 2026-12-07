@@ -3,13 +3,16 @@ import assert from 'node:assert/strict'
 import { markerOf, withMarker } from '../src/github/markers.ts'
 import type { Comment, MergeResult, NewPullRequest } from '../src/github/types.ts'
 import { basisOf, blockedIssueOf, specOf, withSpec } from '../src/issue.ts'
-import { MAX_QS_ROUNDS, closeDoneStep, createQsStep } from '../src/steps/qs.ts'
+import { closeDoneStep, createQsStep } from '../src/steps/qs.ts'
 import type { CheckResult } from '../src/workspace/checks.ts'
 import type { E2e } from '../src/workspace/e2e.ts'
 import { fakeDeployer } from './helpers/fake-deployer.ts'
 import { comment, issue } from './helpers/fake-github.ts'
+import { testRole } from './helpers/role-config.ts'
 import { fakeSession } from './helpers/fake-session.ts'
 import { fakeWorktrees } from './helpers/fake-worktrees.ts'
+
+const ROLE = testRole('qs')
 
 const SHA = 'abc1234'
 const body = withSpec('Notizen anlegen', '### Beschreibung\nX\n\n### Akzeptanzkriterien\n1. Wenn A, dann B.')
@@ -62,6 +65,7 @@ function step(outputs: unknown[], options: Options = {}) {
   const deployer = fakeDeployer({ running: options.running })
   const published: NewPullRequest[] = []
   const handler = createQsStep({
+    role: ROLE,
     session: fake.session,
     worktrees: wt.worktrees,
     e2e: e2e.e2e,
@@ -148,7 +152,7 @@ test('rot mit Befund: qs-blockiert, PR bleibt offen, Bug-Issue mit Basis und rea
   const outcome = await handler(ctx())
   assert.equal(outcome.status, 'qs-blockiert')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'qs-failed')
-  assert.match(outcome.comments[0] ?? '', new RegExp(`QS-Runde 1 von ${MAX_QS_ROUNDS}`))
+  assert.match(outcome.comments[0] ?? '', new RegExp(`QS-Runde 1 von ${ROLE.maxRounds}`))
   assert.match(outcome.comments[0] ?? '', /Leere Notiz wird gespeichert/)
   assert.match(outcome.comments[0] ?? '', /1 failed/)
   assert.deepEqual(published, [])
@@ -186,7 +190,7 @@ test('rot ohne Befund der QS: neue QS-Runde mit der Ausgabe der Fabrik', async (
   const outcome = await handler(ctx())
   assert.equal(outcome.status, 'qs')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'qs-retry')
-  assert.match(outcome.comments[0] ?? '', new RegExp(`QS-Runde 1 von ${MAX_QS_ROUNDS}`))
+  assert.match(outcome.comments[0] ?? '', new RegExp(`QS-Runde 1 von ${ROLE.maxRounds}`))
   assert.match(outcome.comments[0] ?? '', /Timeout 30000ms/)
   assert.equal(outcome.issues, undefined)
   assert.equal(outcome.pr, undefined)
@@ -212,7 +216,7 @@ test('flaky: Bug-Issue gegen den instabilen Test, direkt in die Umsetzung', asyn
 })
 
 test('rot in der letzten Runde: eskaliert statt neuer Bug-Issues', async () => {
-  const previous = Array.from({ length: MAX_QS_ROUNDS - 1 }, (_, i) =>
+  const previous = Array.from({ length: ROLE.maxRounds - 1 }, (_, i) =>
     comment(withMarker({ kind: 'qs-failed', role: 'qs', run: `q${i}` }, 'x')),
   )
   const { handler } = step([failed], { runs: [red] })

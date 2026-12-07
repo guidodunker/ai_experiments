@@ -9,17 +9,18 @@ export type Role = 'refiner' | 'refinement-reviewer' | 'implementer' | 'code-rev
 /** Was eine Rolle je Lauf braucht. Kommt aus `workflow.yaml`. */
 export type RoleSettings = { instructions: string; maxTurns: number; maxBudgetUsd: number }
 
-export const ROLE_LIMITS: Record<Role, { mode: Mode; maxTurns: number; maxBudgetUsd: number }> = {
-  refiner: { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
-  'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 1 },
-  implementer: { mode: 'write', maxTurns: 100, maxBudgetUsd: 3 },
-  'code-reviewer': { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
-  qs: { mode: 'qs', maxTurns: 80, maxBudgetUsd: 3 },
+/** Sicherheitsgrenze der Tool-Policy, darum nicht in workflow.yaml. */
+export const ROLE_MODES: Record<Role, Mode> = {
+  refiner: 'read',
+  'refinement-reviewer': 'read',
+  implementer: 'write',
+  'code-reviewer': 'read',
+  qs: 'qs',
 }
 
 export type RoleRequest<T> = {
   role: Role
-  instructions: string
+  settings: RoleSettings
   cwd: string
   prompt: string
   output: z.ZodType<T>
@@ -47,10 +48,12 @@ export async function runRole<T>(session: RunSession, request: RoleRequest<T>): 
     try {
       const result = await session({
         cwd: request.cwd,
-        instructions: request.instructions,
+        instructions: request.settings.instructions,
         prompt: request.prompt,
         schema: outputSchema(request.output),
-        ...ROLE_LIMITS[request.role],
+        mode: ROLE_MODES[request.role],
+        maxTurns: request.settings.maxTurns,
+        maxBudgetUsd: request.settings.maxBudgetUsd,
         ...(request.env === undefined ? {} : { env: request.env }),
       })
       cost += result.costUsd

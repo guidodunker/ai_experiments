@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { runRole } from '../agents/role.ts'
+import type { RoleConfig } from '../workflow/config.ts'
 import type { RunSession } from '../agents/types.ts'
 import { withMarker } from '../github/markers.ts'
 import { renderSpec, withSpec } from '../issue.ts'
@@ -8,7 +8,6 @@ import { numbered } from '../text.ts'
 import { describeIssue } from './context.ts'
 import type { StepHandler } from './types.ts'
 
-const INSTRUCTIONS = readFileSync(new URL('../agents/prompts/refiner.md', import.meta.url), 'utf8')
 
 export const RefinerOutput = z.object({
   description: z.string().min(1),
@@ -16,14 +15,14 @@ export const RefinerOutput = z.object({
   questions: z.array(z.string().min(1)),
 })
 
-export type RefinementDeps = { session: RunSession; cwd: string }
+export type RefinementDeps = { session: RunSession; cwd: string; role: RoleConfig }
 
 /** Für `neu` und `refinement`. */
 export function createRefinementStep(deps: RefinementDeps): StepHandler {
   return async (ctx) => {
     const { output, run } = await runRole(deps.session, {
       role: 'refiner',
-      instructions: INSTRUCTIONS,
+      settings: deps.role,
       cwd: deps.cwd,
       prompt: describeIssue(ctx.issue, ctx.comments),
       output: RefinerOutput,

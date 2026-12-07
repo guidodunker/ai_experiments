@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { runRole } from '../agents/role.ts'
 import type { RunSession } from '../agents/types.ts'
@@ -8,12 +7,10 @@ import { basisOf } from '../issue.ts'
 import type { RunRecord } from '../runlog.ts'
 import { branchOf, type Worktrees } from '../workspace/worktree.ts'
 import { describeIssue } from './context.ts'
+import type { RoundRoleConfig } from '../workflow/config.ts'
 import type { Outcome, StepHandler } from './types.ts'
 
-const INSTRUCTIONS = readFileSync(new URL('../agents/prompts/implementer.md', import.meta.url), 'utf8')
 const ROLE = 'implementer'
-
-export const MAX_IMPLEMENTATION_ROUNDS = 3
 
 export const ImplementerOutput = z.object({
   summary: z.string().min(1),
@@ -21,7 +18,13 @@ export const ImplementerOutput = z.object({
 })
 
 /** `productHead`: SHA von main zu Beginn des Ticks */
-export type ImplementationDeps = { session: RunSession; worktrees: Worktrees; base: string; productHead: string }
+export type ImplementationDeps = {
+  session: RunSession
+  worktrees: Worktrees
+  base: string
+  productHead: string
+  role: RoundRoleConfig
+}
 
 /** Für `ready-for-dev` und `implementierung`. */
 export function createImplementationStep(deps: ImplementationDeps): StepHandler {
@@ -46,7 +49,7 @@ export function createImplementationStep(deps: ImplementationDeps): StepHandler 
     const dir = await deps.worktrees.prepare(branch, basisOf(issue.body))
     const { output, run } = await runRole(deps.session, {
       role: ROLE,
-      instructions: INSTRUCTIONS,
+      settings: deps.role,
       cwd: dir,
       prompt: describeIssue(issue, ctx.comments),
       output: ImplementerOutput,
@@ -55,11 +58,11 @@ export function createImplementationStep(deps: ImplementationDeps): StepHandler 
     const check = await deps.worktrees.check(dir)
     if (!check.ok) {
       const reason = `Schritt \`${check.step}\` ist fehlgeschlagen:\n\n\`\`\`\n${check.output.trim()}\n\`\`\``
-      return failed(ctx.comments, ctx.runId, run, reason)
+      return failed(deps.role.maxRounds, ctx.comments, ctx.runId, run, reason)
     }
     await deps.worktrees.commitAll(dir, `#${issue.number}: ${issue.title}`)
     if ((await deps.worktrees.commitsAhead(dir)) === 0) {
-      return failed(ctx.comments, ctx.runId, run, 'Keine Änderung gegenüber dem Produkt.')
+      return failed(deps.role.maxRounds, ctx.comments, ctx.runId, run, 'Keine Änderung gegenüber dem Produkt.')
     }
     await deps.worktrees.push(dir, branch)
 
@@ -80,14 +83,14 @@ export function createImplementationStep(deps: ImplementationDeps): StepHandler 
   }
 }
 
-function failed(comments: Comment[], runId: string, run: RunRecord, reason: string): Outcome {
+function failed(maxRounds: number, comments: Comment[], runId: string, run: RunRecord, reason: string): Outcome {
   const round = countFactoryComments(comments, 'failed', ROLE) + 1
-  if (round >= MAX_IMPLEMENTATION_ROUNDS) {
+  if (round >= maxRounds) {
     const text =
-      `Nach ${MAX_IMPLEMENTATION_ROUNDS} Implementierungsrunden nicht grün:\n\n${reason}\n\n` +
+      `Nach ${maxRounds} Implementierungsrunden nicht grün:\n\n${reason}\n\n` +
       'Zum Fortsetzen ein anderes Status-Label setzen.'
     return { status: 'eskaliert', comments: [withMarker({ kind: 'escalated', role: ROLE, run: runId }, text)], runs: [run] }
   }
-  const text = `Implementierungsrunde ${round} von ${MAX_IMPLEMENTATION_ROUNDS} nicht grün:\n\n${reason}`
+  const text = `Implementierungsrunde ${round} von ${maxRounds} nicht grün:\n\n${reason}`
   return { status: 'implementierung', comments: [withMarker({ kind: 'failed', role: ROLE, run: runId }, text)], runs: [run] }
 }

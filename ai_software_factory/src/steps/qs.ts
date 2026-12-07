@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { runRole } from '../agents/role.ts'
 import type { RunSession } from '../agents/types.ts'
@@ -13,12 +12,10 @@ import type { E2e } from '../workspace/e2e.ts'
 import { qsBranchOf, type Worktrees } from '../workspace/worktree.ts'
 import { describeIssue, fence } from './context.ts'
 import { redeploy } from './deploy.ts'
+import type { RoundRoleConfig } from '../workflow/config.ts'
 import type { NewIssueAction, Outcome, StepHandler } from './types.ts'
 
-const INSTRUCTIONS = readFileSync(new URL('../agents/prompts/qs.md', import.meta.url), 'utf8')
 const ROLE = 'qs'
-
-export const MAX_QS_ROUNDS = 3
 
 const Failure = z.object({
   title: z.string().min(1),
@@ -42,6 +39,7 @@ export type QsDeps = {
   base: string
   /** SHA von main zu Beginn des Ticks, für den ready-Marker der Bug-Issues */
   productHead: string
+  role: RoundRoleConfig
   /** PR des QS-Branches anlegen oder wiederverwenden und mergen, ohne Code-Review */
   publish: (pr: NewPullRequest) => Promise<MergeResult>
   openIssues: () => Promise<Issue[]>
@@ -127,7 +125,7 @@ export function createQsStep(deps: QsDeps): StepHandler {
     const url = deps.deployer.url
     const { output, run } = await runRole(deps.session, {
       role: ROLE,
-      instructions: INSTRUCTIONS,
+      settings: deps.role,
       cwd: dir,
       prompt:
         `Ticket #${issue.number}\n\n${describeIssue(issue, ctx.comments)}` +
@@ -171,18 +169,18 @@ export function createQsStep(deps: QsDeps): StepHandler {
       countFactoryComments(ctx.comments, 'qs-failed', ROLE) + countFactoryComments(ctx.comments, 'qs-retry', ROLE) + 1
     if (output.failures.length === 0) {
       const reason = `Die QS meldete grün, der Lauf der Fabrik ist rot:\n\n${block(result.output)}`
-      if (round >= MAX_QS_ROUNDS) return escalate(`Nach ${MAX_QS_ROUNDS} QS-Runden nicht abgenommen. ${reason}`, [run])
+      if (round >= deps.role.maxRounds) return escalate(`Nach ${deps.role.maxRounds} QS-Runden nicht abgenommen. ${reason}`, [run])
       // Meist ein instabiler Test; die nächste Runde sieht diese Ausgabe im Verlauf und stuft ein.
-      const text = `QS-Runde ${round} von ${MAX_QS_ROUNDS}: ${reason}\n\nDie nächste QS-Runde prüft die Ursache.`
+      const text = `QS-Runde ${round} von ${deps.role.maxRounds}: ${reason}\n\nDie nächste QS-Runde prüft die Ursache.`
       return { status: 'qs', comments: [withMarker({ kind: 'qs-retry', role: ROLE, run: ctx.runId }, text)], runs: [run] }
     }
-    if (round >= MAX_QS_ROUNDS) {
-      return escalate(`Nach ${MAX_QS_ROUNDS} QS-Runden nicht abgenommen:\n\n${render(output.failures)}`, [run])
+    if (round >= deps.role.maxRounds) {
+      return escalate(`Nach ${deps.role.maxRounds} QS-Runden nicht abgenommen:\n\n${render(output.failures)}`, [run])
     }
 
     const basis = ahead > 0 ? branch : undefined
     const text =
-      `QS-Runde ${round} von ${MAX_QS_ROUNDS}: ${output.failures.length} Befund(e). ` +
+      `QS-Runde ${round} von ${deps.role.maxRounds}: ${output.failures.length} Befund(e). ` +
       `Das Ticket wartet auf die Bug-Issues.\n\n${render(output.failures)}\n\n${block(result.output)}`
     return {
       status: 'qs-blockiert',

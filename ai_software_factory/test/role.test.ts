@@ -2,13 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { z } from 'zod'
 import { InvalidOutputError, LimitError } from '../src/agents/errors.ts'
-import { ROLE_LIMITS, runRole } from '../src/agents/role.ts'
+import { runRole } from '../src/agents/role.ts'
 import { fakeSession } from './helpers/fake-session.ts'
 
 const Out = z.object({ answer: z.string() })
-const request = { role: 'refiner' as const, instructions: 'Du bist …', cwd: '/w', prompt: 'Issue', output: Out }
+const settings = { instructions: 'Du bist …', maxTurns: 12, maxBudgetUsd: 0.7 }
+const request = { role: 'refiner' as const, settings, cwd: '/w', prompt: 'Issue', output: Out }
 
-test('gültige Ausgabe: Ergebnis und Laufdaten', async () => {
+test('gültige Ausgabe: Ergebnis und Laufdaten, Limits aus den Einstellungen', async () => {
   const { session, requests } = fakeSession([{ answer: '42' }])
   const { output, run } = await runRole(session, request)
   assert.deepEqual(output, { answer: '42' })
@@ -16,8 +17,9 @@ test('gültige Ausgabe: Ergebnis und Laufdaten', async () => {
   assert.equal(run.costUsd, 0.1)
   assert.equal(run.result, 'ok')
   assert.equal(requests[0]?.mode, 'read')
-  assert.equal(requests[0]?.maxTurns, ROLE_LIMITS.refiner.maxTurns)
-  assert.equal(requests[0]?.maxBudgetUsd, ROLE_LIMITS.refiner.maxBudgetUsd)
+  assert.equal(requests[0]?.instructions, 'Du bist …')
+  assert.equal(requests[0]?.maxTurns, 12)
+  assert.equal(requests[0]?.maxBudgetUsd, 0.7)
   assert.equal('$schema' in (requests[0]?.schema ?? {}), false)
 })
 
@@ -62,7 +64,6 @@ test('implementer läuft im Modus write, code-reviewer im Modus read', async () 
   await runRole(session, { ...request, role: 'implementer' })
   await runRole(session, { ...request, role: 'code-reviewer' })
   assert.equal(requests[0]?.mode, 'write')
-  assert.equal(requests[0]?.maxBudgetUsd, ROLE_LIMITS.implementer.maxBudgetUsd)
   assert.equal(requests[1]?.mode, 'read')
 })
 
@@ -71,7 +72,6 @@ test('qs läuft im Modus qs mit zusätzlicher Umgebung', async () => {
   await runRole(session, { ...request, role: 'qs', env: { APP_URL: 'http://127.0.0.1:3100' } })
   assert.equal(requests[0]?.mode, 'qs')
   assert.deepEqual(requests[0]?.env, { APP_URL: 'http://127.0.0.1:3100' })
-  assert.equal(requests[0]?.maxBudgetUsd, ROLE_LIMITS.qs.maxBudgetUsd)
 })
 
 test('ohne env kein env-Feld in der Sitzung', async () => {
