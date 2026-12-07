@@ -3,10 +3,15 @@ import { withoutSecrets } from '../command.ts'
 
 type Env = Record<string, string | undefined>
 
-export type Backend = 'openrouter' | 'claude-login'
+export const BACKENDS = ['openrouter', 'claude-login'] as const
 
-const BACKENDS: Backend[] = ['openrouter', 'claude-login']
-const DEFAULT_MODEL: Record<Backend, string> = {
+export type Backend = (typeof BACKENDS)[number]
+
+export function isBackend(value: string): value is Backend {
+  return (BACKENDS as readonly string[]).includes(value)
+}
+
+export const DEFAULT_MODEL: Record<Backend, string> = {
   openrouter: 'anthropic/claude-opus-5',
   'claude-login': 'claude-opus-5',
 }
@@ -32,10 +37,10 @@ function setting(env: Env, name: string): string | undefined {
  */
 export function chooseBackend(env: Env, root: string): BackendChoice | { error: string } {
   const name = setting(env, 'FACTORY_BACKEND') ?? 'openrouter'
-  if (!BACKENDS.includes(name as Backend)) {
+  if (!isBackend(name)) {
     return { error: `FACTORY_BACKEND=${name} ist unbekannt. Erlaubt: ${BACKENDS.join(', ')}.` }
   }
-  const backend = name as Backend
+  const backend = name
   const model = setting(env, 'FACTORY_MODEL') ?? DEFAULT_MODEL[backend]
   if (backend === 'claude-login') {
     const apiKey = setting(env, 'ANTHROPIC_API_KEY')
