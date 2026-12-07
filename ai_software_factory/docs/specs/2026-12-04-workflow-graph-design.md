@@ -194,6 +194,9 @@ arbeitet, seine Rolle zu:
   - Jeder Status ist genau ein Knoten, jede Kante aus `NEXT` ist genau eine Kante.
   - Jeder `agent`-Knoten trägt Parameter.
   - `loop`- und `escalation`-Markierungen stimmen.
+- `test/workflow-status-role.test.ts`
+  - Jede Rolle arbeitet an mindestens einem Status, `agentHandlers` ordnet jedem
+    Agent-Status den Schritt seiner Rolle zu.
 - `test/ui-server.test.ts`
   - Server auf freiem Port, `GET /api/workflow` mit gültiger und mit ungültiger
     Datei, 404 für unbekannte Pfade.
