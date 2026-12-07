@@ -6,6 +6,9 @@ import type { RunSession } from './types.ts'
 
 export type Role = 'refiner' | 'refinement-reviewer' | 'implementer' | 'code-reviewer' | 'qs'
 
+/** Was eine Rolle je Lauf braucht. Kommt aus `workflow.yaml`. */
+export type RoleSettings = { instructions: string; maxTurns: number; maxBudgetUsd: number }
+
 export const ROLE_LIMITS: Record<Role, { mode: Mode; maxTurns: number; maxBudgetUsd: number }> = {
   refiner: { mode: 'read', maxTurns: 30, maxBudgetUsd: 1 },
   'refinement-reviewer': { mode: 'read', maxTurns: 20, maxBudgetUsd: 1 },
