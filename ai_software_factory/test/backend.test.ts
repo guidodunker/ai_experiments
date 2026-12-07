@@ -1,17 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { chooseBackend } from '../src/agents/backend.ts'
+import { prepareBackend } from '../src/agents/backend.ts'
 
 const ROOT = join('projekt', 'fabrik')
 
-test('Default openrouter: Umgebung zeigt auf OpenRouter, Login und Geheimnisse sind ausgesperrt', () => {
-  const choice = chooseBackend({ OPENROUTER_API_KEY: 'sk-or-1', PATH: 'x', ANTHROPIC_API_KEY: 'a', GITHUB_TOKEN: 'g' }, ROOT)
-  assert.ok(!('error' in choice))
-  assert.equal(choice.backend, 'openrouter')
-  assert.equal(choice.model, 'anthropic/claude-opus-5')
-  assert.equal(choice.configDir, join(ROOT, '.claude-factory'))
-  assert.deepEqual(choice.sessionEnv, {
+test('openrouter: Umgebung zeigt auf OpenRouter, Login und Geheimnisse sind ausgesperrt', () => {
+  const prepared = prepareBackend(
+    'openrouter',
+    { OPENROUTER_API_KEY: 'sk-or-1', PATH: 'x', ANTHROPIC_API_KEY: 'a', GITHUB_TOKEN: 'g' },
+    ROOT,
+  )
+  assert.ok(!('error' in prepared))
+  assert.equal(prepared.configDir, join(ROOT, '.claude-factory'))
+  assert.deepEqual(prepared.sessionEnv, {
     PATH: 'x',
     ANTHROPIC_BASE_URL: 'https://openrouter.ai/api',
     ANTHROPIC_AUTH_TOKEN: 'sk-or-1',
@@ -21,27 +23,20 @@ test('Default openrouter: Umgebung zeigt auf OpenRouter, Login und Geheimnisse s
 })
 
 test('openrouter ohne Key: Fehler', () => {
-  assert.deepEqual(chooseBackend({ OPENROUTER_API_KEY: ' ' }, ROOT), {
-    error: 'OPENROUTER_API_KEY fehlt. Die Fabrik läuft über OpenRouter (FACTORY_BACKEND=openrouter).',
+  assert.deepEqual(prepareBackend('openrouter', { OPENROUTER_API_KEY: ' ' }, ROOT), {
+    error: 'OPENROUTER_API_KEY fehlt. Mindestens eine Rolle läuft über OpenRouter (workflow.yaml, FACTORY_BACKEND).',
   })
 })
 
-test('FACTORY_MODEL überschreibt den Default', () => {
-  const choice = chooseBackend({ OPENROUTER_API_KEY: 'k', FACTORY_MODEL: 'anthropic/claude-sonnet-5' }, ROOT)
-  assert.ok(!('error' in choice))
-  assert.equal(choice.model, 'anthropic/claude-sonnet-5')
+test('claude-login: Umgebung ohne Geheimnisse, kein eigenes Konfigurationsverzeichnis', () => {
+  const prepared = prepareBackend('claude-login', { FACTORY_BACKEND: 'claude-login', GITHUB_TOKEN: 'g', PATH: 'x' }, ROOT)
+  assert.ok(!('error' in prepared))
+  assert.deepEqual(prepared.sessionEnv, { FACTORY_BACKEND: 'claude-login', PATH: 'x' })
+  assert.equal(prepared.configDir, undefined)
 })
 
-test('claude-login: Umgebung ohne Geheimnisse, Modell ohne Präfix', () => {
-  const choice = chooseBackend({ FACTORY_BACKEND: 'claude-login', GITHUB_TOKEN: 'g', PATH: 'x' }, ROOT)
-  assert.ok(!('error' in choice))
-  assert.equal(choice.model, 'claude-opus-5')
-  assert.deepEqual(choice.sessionEnv, { FACTORY_BACKEND: 'claude-login', PATH: 'x' })
-  assert.equal(choice.configDir, undefined)
-})
-
-test('unbekanntes Backend', () => {
-  assert.deepEqual(chooseBackend({ FACTORY_BACKEND: 'bedrock' }, ROOT), {
-    error: 'FACTORY_BACKEND=bedrock ist unbekannt. Erlaubt: openrouter, claude-login.',
-  })
+test('claude-login reicht einen ANTHROPIC_API_KEY durch', () => {
+  const prepared = prepareBackend('claude-login', { ANTHROPIC_API_KEY: 'sk-ant', PATH: 'x' }, ROOT)
+  assert.ok(!('error' in prepared))
+  assert.equal(prepared.sessionEnv.ANTHROPIC_API_KEY, 'sk-ant')
 })
