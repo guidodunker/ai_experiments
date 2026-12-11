@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { appendFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { openProjekt, PM } from './helpers/projekt.ts';
+import { Engine } from '../src/core/engine.ts';
+import { copyUsecase, openProjekt, PM } from './helpers/projekt.ts';
+import { tmpDir } from './helpers/tmp.ts';
 
 const ALLE = ['fortschritt', 'budgetentwicklung', 'terminrisiko', 'ressourcenengpaesse', 'gesamtrisiko', 'empfehlungen', 'management_summary'];
 
@@ -174,4 +178,154 @@ test('AK09: statische und dynamische Abhängigkeiten werden gespeichert und ber�
   projekt.engine.notifyChange({ source: PM, tables: ['tickets'], ids: ['T-7'] });
   const unrelated = await projekt.engine.refresh();
   assert.equal(unrelated.outcomes['projektstatus/terminrisiko'], 'skipped');
+});
+
+test('AK11: deterministische und KI-basierte Evaluatoren in einer Sicht', async (t) => {
+  const projekt = await openProjekt(t);
+  const types = [...projekt.engine.registry.insights.values()].map((definition) => definition.evaluatorType).sort();
+  assert.deepEqual(types, ['composite', 'function', 'llm', 'llm', 'llm', 'rules', 'sql']);
+  await projekt.engine.refresh();
+  assert.ok(projekt.engine.getView('projektstatus').insights.every((insight) => insight.current));
+});
+
+test('AK13: fehlgeschlagene KI-Auswertung behält das letzte Ergebnis als nicht aktuell', async (t) => {
+  const projekt = await openProjekt(t);
+  await projekt.engine.refresh();
+  const previous = result(projekt, 'terminrisiko');
+
+  projekt.exec("UPDATE tickets SET status = 'erledigt' WHERE id = 'T-3'");
+  projekt.engine.notifyChange({ source: PM, tables: ['tickets'] });
+  projekt.fake.failNext('terminrisiko');
+  const failed = await projekt.engine.refresh();
+  const termin = projekt.engine.getInsight('projektstatus', 'terminrisiko');
+  assert.equal(failed.outcomes['projektstatus/terminrisiko'], 'failed');
+  assert.equal(termin.state, 'FAILED');
+  assert.equal(termin.current, false);
+  assert.deepEqual(termin.result, previous);
+  assert.match(termin.error ?? '', /simulierter Fehler/);
+  assert.equal(failed.outcomes['projektstatus/gesamtrisiko'], 'blocked');
+  assert.equal(projekt.engine.getInsight('projektstatus', 'gesamtrisiko').current, false);
+  assert.equal(projekt.engine.getInsight('projektstatus', 'ressourcenengpaesse').state, 'VALID');
+
+  const retried = await projekt.engine.refresh();
+  assert.equal(retried.outcomes['projektstatus/terminrisiko'], 'cutoff');
+  assert.ok(projekt.engine.getView('projektstatus').insights.every((insight) => insight.current));
+});
+
+test('AK13: Schemaverletzung nach Korrekturversuch ergibt FAILED mit erfasstem Verbrauch', async (t) => {
+  const projekt = await openProjekt(t);
+  await projekt.engine.refresh();
+  const previous = result(projekt, 'management_summary');
+  projekt.fake.answerRawNext('summary', '{"result": {"ampel": "blau", "text": "x"}}', 'keine Antwort');
+  const run = await projekt.engine.recompute('projektstatus', 'management_summary');
+  assert.equal(run.outcomes['projektstatus/management_summary'], 'failed');
+  assert.equal(run.llmCalls, 2);
+  const summary = projekt.engine.getInsight('projektstatus', 'management_summary');
+  assert.equal(summary.state, 'FAILED');
+  assert.deepEqual(summary.result, previous);
+});
+
+test('AK14: Änderung während der Auswertung führt nicht zu einem fälschlich aktuellen Ergebnis', async (t) => {
+  const projekt = await openProjekt(t);
+  await projekt.engine.refresh();
+  projekt.exec("UPDATE tickets SET status = 'erledigt' WHERE id = 'T-3'");
+  projekt.engine.notifyChange({ source: PM, tables: ['tickets'] });
+
+  const hold = projekt.fake.hold('terminrisiko');
+  const running = projekt.engine.refresh();
+  await hold.started;
+  projekt.exec("UPDATE tickets SET due = '2027-02-15' WHERE id = 'T-5'");
+  projekt.engine.notifyChange({ source: PM, tables: ['tickets'] });
+  hold.release();
+  const run = await running;
+
+  const termin = projekt.engine.metricRecords({ runId: run.runId, insightKey: 'projektstatus/terminrisiko' }).map((m) => m.outcome);
+  assert.deepEqual(termin, ['discarded', 'evaluated']);
+  const insight = projekt.engine.getInsight('projektstatus', 'terminrisiko');
+  assert.equal(insight.current, true);
+  assert.deepEqual((insight.result as { kritische_meilensteine: string[] }).kritische_meilensteine, ['M2']);
+});
+
+test('AK15: zyklische Abhängigkeiten werden verständlich abgewiesen', async (t) => {
+  const dir = tmpDir(t);
+  const view = join(dir, 'zyklus.yaml');
+  writeFileSync(
+    view,
+    [
+      'view: zyklus',
+      'insights:',
+      '  gesamtrisiko:',
+      '    evaluator: { type: rules, rules: [], default: 1 }',
+      '    deps: [{ insight: empfehlungen }]',
+      '  empfehlungen:',
+      '    evaluator: { type: rules, rules: [], default: 2 }',
+      '    deps: [{ insight: gesamtrisiko }]',
+      '',
+    ].join('\n'),
+  );
+  await assert.rejects(
+    Engine.open({ views: [view], storePath: join(dir, 'store.db'), dataDir: dir }),
+    /Zyklische Abhängigkeit: zyklus\/gesamtrisiko → zyklus\/empfehlungen → zyklus\/gesamtrisiko/,
+  );
+});
+
+test('AK16: geänderte Erkenntnisdefinition invalidiert gezielt', async (t) => {
+  const copy = copyUsecase(t, 'projektstatus');
+  const projekt = await openProjekt(t, copy);
+  await projekt.engine.refresh();
+  appendFileSync(join(copy.dir, 'projektstatus', 'prompts', 'empfehlungen.md'), '\nFormuliere jede Empfehlung als Imperativ.\n');
+  await projekt.reopen();
+
+  const states = Object.fromEntries(projekt.engine.getView('projektstatus').insights.map((insight) => [insight.name, insight.state]));
+  assert.deepEqual(states, {
+    fortschritt: 'VALID',
+    budgetentwicklung: 'VALID',
+    terminrisiko: 'VALID',
+    ressourcenengpaesse: 'VALID',
+    gesamtrisiko: 'VALID',
+    empfehlungen: 'STALE',
+    management_summary: 'STALE',
+  });
+  const run = await projekt.engine.refresh();
+  assert.deepEqual(run.outcomes, { 'projektstatus/empfehlungen': 'cutoff', 'projektstatus/management_summary': 'skipped' });
+  assert.equal(run.llmCalls, 1);
+  assert.match(projekt.engine.log('projektstatus', 'empfehlungen').at(-1)?.reason ?? '', /Definition geändert/);
+});
+
+test('AK19: vollständige Neuberechnung kann explizit ausgelöst werden', async (t) => {
+  const projekt = await openProjekt(t);
+  await projekt.engine.refresh();
+  const run = await projekt.engine.refresh({ full: true });
+  assert.equal(run.runKind, 'full');
+  assert.equal(run.evaluations, 7);
+  assert.equal(run.llmCalls, 4);
+  assert.ok(Object.values(run.outcomes).every((outcome) => outcome === 'cutoff'));
+});
+
+test('AK20: KI-Aufrufe, Tokens, Laufzeiten und Kosten werden erfasst', async (t) => {
+  const projekt = await openProjekt(t);
+  const run = await projekt.engine.refresh();
+  assert.equal(run.llmCalls, 4);
+  assert.ok(run.tokensIn > 0 && run.tokensOut > 0);
+  assert.ok(run.costUsd > 0);
+  assert.ok(run.durationMs >= 0);
+  const termin = projekt.engine.metricRecords({ runId: run.runId, insightKey: 'projektstatus/terminrisiko' });
+  assert.equal(termin.length, 1);
+  assert.equal(termin[0]?.provider, 'fake');
+  assert.equal(termin[0]?.llmCalls, 1);
+  const fortschritt = projekt.engine.metricRecords({ runId: run.runId, insightKey: 'projektstatus/fortschritt' });
+  assert.equal(fortschritt[0]?.llmCalls, 0);
+  assert.equal(projekt.engine.metrics({ view: 'projektstatus' }).llmCalls, 4);
+});
+
+test('F09: zeitabhängige Erkenntnisse werden ohne Datenänderung aktualisiert', async (t) => {
+  const projekt = await openProjekt(t);
+  await projekt.engine.refresh();
+  projekt.setNow(new Date('2026-12-19T09:00:00Z'));
+  const marked = projekt.engine.checkTime();
+  assert.ok(marked.includes('projektstatus/terminrisiko'));
+  assert.match(projekt.engine.log('projektstatus', 'terminrisiko').at(-1)?.reason ?? '', /Zeitraum 2026-12-11 → 2026-12-19/);
+  const run = await projekt.engine.refresh();
+  assert.equal(run.outcomes['projektstatus/terminrisiko'], 'evaluated');
+  assert.deepEqual((result(projekt, 'terminrisiko') as { kritische_meilensteine: string[] }).kritische_meilensteine, ['M1']);
 });
