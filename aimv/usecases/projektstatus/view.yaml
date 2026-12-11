@@ -1,0 +1,94 @@
+view: projektstatus
+version: 1
+description: Projektstatusbericht über Tickets, Aufwände, Budget, Meilensteine, Ressourcen und Risiken
+modules:
+  schemas: schemas.ts
+  functions: functions.ts
+  fake: fake.ts
+sources:
+  pm: { provider: sqlite, db: projekt.db }
+insights:
+  fortschritt:
+    evaluator: { type: sql, source: pm, query: queries/fortschritt.sql }
+    deps:
+      - select: { as: tickets, source: pm, query: "SELECT id, status, estimate FROM tickets" }
+    cutoff: { fields: [prozent] }
+    compare: { prozent: { number: { tolerance: 0 } } }
+
+  budgetentwicklung:
+    evaluator: { type: function, name: budgetentwicklung }
+    deps:
+      - select: { as: worklogs, source: pm, query: "SELECT id, ticket_id, hours FROM worklogs" }
+      - select: { as: budget, source: pm, query: "SELECT total_eur, rate_eur FROM budget" }
+    cutoff: { fields: [ampel] }
+    compare: { ampel: exact }
+
+  terminrisiko:
+    evaluator: { type: llm, prompt: prompts/terminrisiko.md, schema: terminrisiko }
+    deps:
+      - select: { as: milestones, source: pm, query: "SELECT id, name, due FROM milestones" }
+      - select: { as: tickets, source: pm, query: "SELECT id, status, due, milestone_id FROM tickets" }
+      - insight: fortschritt
+      - time: { granularity: day }
+    cutoff: { fields: [stufe, kritische_meilensteine] }
+    compare: { stufe: exact, kritische_meilensteine: set }
+
+  ressourcenengpaesse:
+    evaluator:
+      type: composite
+      steps:
+        - type: sql
+          source: pm
+          mode: rows
+          query: >-
+            SELECT r.person, r.capacity_h_week, COALESCE(SUM(t.estimate), 0) * 8 AS offene_stunden
+            FROM resources r LEFT JOIN tickets t ON t.assignee = r.person AND t.status <> 'erledigt'
+            GROUP BY r.person, r.capacity_h_week ORDER BY r.person
+        - { type: llm, prompt: prompts/ressourcen.md, schema: ressourcen }
+    deps:
+      - select: { as: resources, source: pm, query: "SELECT person, capacity_h_week FROM resources" }
+      - select: { as: tickets, source: pm, query: "SELECT id, status, estimate, assignee FROM tickets" }
+    cutoff: { fields: [stufe, personen] }
+    compare: { stufe: exact, personen: set }
+
+  gesamtrisiko:
+    evaluator:
+      type: rules
+      rules:
+        - match: any
+          if:
+            - { path: insights.terminrisiko.stufe, op: eq, value: hoch }
+            - { path: insights.ressourcenengpaesse.stufe, op: eq, value: hoch }
+            - { path: insights.budgetentwicklung.ampel, op: eq, value: rot }
+          then: { stufe: hoch }
+        - match: any
+          if:
+            - { path: insights.terminrisiko.stufe, op: eq, value: mittel }
+            - { path: insights.ressourcenengpaesse.stufe, op: eq, value: mittel }
+            - { path: insights.budgetentwicklung.ampel, op: eq, value: gelb }
+          then: { stufe: mittel }
+      default: { stufe: niedrig }
+    deps:
+      - insight: terminrisiko
+      - insight: ressourcenengpaesse
+      - insight: budgetentwicklung
+    compare: { stufe: exact }
+
+  empfehlungen:
+    evaluator: { type: llm, prompt: prompts/empfehlungen.md, schema: empfehlungen }
+    deps:
+      - insight: gesamtrisiko
+      - insight: terminrisiko
+      - insight: ressourcenengpaesse
+      - select: { as: risks, source: pm, query: "SELECT id, title, probability, impact FROM risks" }
+    cutoff: { fields: [themen] }
+    compare: { themen: set }
+
+  management_summary:
+    evaluator: { type: llm, prompt: prompts/summary.md, schema: summary }
+    deps:
+      - insight: gesamtrisiko
+      - insight: empfehlungen
+      - insight: fortschritt
+    cutoff: { fields: [ampel] }
+    compare: { ampel: exact }
