@@ -10,7 +10,7 @@ Nicht enthalten: Postgres-, REST-, GraphQL- und CDC-Provider, echte Authentifizi
 
 ## Technik
 
-- Node 24 mit `--experimental-strip-types`, TypeScript ohne Build-Schritt, ES-Module.
+- Node 22.14 mit `--experimental-strip-types`, TypeScript ohne Build-Schritt, ES-Module.
 - `node:sqlite` für Quelldaten und Insight Store (getrennte Dateien).
 - `zod` für Ergebnisschemata, `yaml` für Sichtdefinitionen, `mermaid` im Web-UI.
 - `node:http` für API, SSE und statische Auslieferung.
@@ -29,7 +29,8 @@ Fingerprints je Abhängigkeitsart:
 | `aggregate` | wie `select`, Abfrage enthält das Aggregat |
 | `insight` | Cutoff-Hash des Vorgängers (Hash über `cutoff.fields` des Ergebnisses, ohne Angabe über das ganze Ergebnis) |
 | `time` | aktueller Zeit-Bucket in der deklarierten Granularität (`hour`, `day`, `week`) |
-| Definition | Hash über Evaluator-Typ, Prompt-Text, Schema-Quelle, SQL-Text, Regeln und `version` |
+| Definition | Hash über Evaluator-Spezifikation, Prompt-Text, JSON-Schema, SQL-Text, Regeln, Funktionsquelltext, Abhängigkeitsdeklarationen, `cutoff` und `version` |
+| dynamisch | Hash über die vollständige Zeile des referenzierten Objekts |
 
 Ein hinzugefügtes oder gelöschtes Objekt ändert die Zeilenmenge der Selektion und damit deren Fingerprint (AK08), auch ohne objektbezogene Abhängigkeit.
 
@@ -39,7 +40,7 @@ Unter `aimv/src/`. Der Kern (`core/`, `spi/`) enthält kein Fachwissen.
 
 | Modul | Verantwortung (Komponente laut Anforderung) |
 |---|---|
-| `core/registry.ts` | Laden und Prüfen der Sichtdefinitionen, Auflösen von `use:` (View Registry) |
+| `core/registry.ts` | Laden und Prüfen der Sichtdefinitionen, Auflösen von `use:` auf Erkenntnisse anderer Sichten (View Registry) |
 | `core/graph.ts` | DAG, Zykluserkennung mit Pfad in der Fehlermeldung, topologische Ebenen (Dependency Engine) |
 | `core/fingerprint.ts` | kanonische Serialisierung und Hashes |
 | `core/store.ts` | Persistenz von Erkenntnissen, Abhängigkeiten, Zuständen, Protokoll und Metriken (Insight Store) |
@@ -59,7 +60,7 @@ Unter `aimv/src/`. Der Kern (`core/`, `spi/`) enthält kein Fachwissen.
 | `api/server.ts`, `api/ui/` | AIMV API, SSE, Web-UI |
 | `cli/*.ts` | `seed`, `scenario`, `recompute`, `serve` |
 
-Anwendungsfälle liegen unter `aimv/usecases/<name>/`: `view.yaml`, `prompts/*.md`, `queries/*.sql`, `schemas.ts`, `functions.ts`, `fake.ts` (Fixtures des Fake-LLM), `seed.ts`, `scenarios/*.yaml`. Gemeinsam genutzte Erkenntnisdefinitionen liegen in `aimv/usecases/shared/insights.yaml`.
+Anwendungsfälle liegen unter `aimv/usecases/<name>/`: `view.yaml`, `prompts/*.md`, `queries/*.sql`, `schemas.ts`, `functions.ts`, `fake.ts` (Fixtures des Fake-LLM), `seed.ts`, `scenarios/*.yaml`.
 
 ## Sichtdefinition
 
@@ -67,13 +68,14 @@ Anwendungsfälle liegen unter `aimv/usecases/<name>/`: `view.yaml`, `prompts/*.m
 view: projektstatus
 version: 1
 description: Projektstatusbericht
+modules: { schemas: schemas.ts, functions: functions.ts, fake: fake.ts }
 sources:
-  pm: { provider: sqlite, db: data/projekt.db, label_column: label }
+  pm: { provider: sqlite, db: projekt.db, label_column: label }   # db relativ zum Datenverzeichnis
 insights:
   fortschritt:
-    evaluator: { type: sql, query: queries/fortschritt.sql }
+    evaluator: { type: sql, source: pm, query: queries/fortschritt.sql }
     deps:
-      - select: { source: pm, query: "SELECT id, status, estimate FROM tickets" }
+      - select: { as: tickets, source: pm, query: "SELECT id, status, estimate FROM tickets" }
     refresh: { strategy: eager }
   terminrisiko:
     evaluator:
@@ -83,15 +85,13 @@ insights:
       schema: schemas.terminrisiko
       version: 2
     deps:
-      - select: { source: pm, query: "SELECT * FROM milestones" }
-      - select: { source: pm, query: "SELECT id, status, due, milestone_id FROM tickets" }
+      - select: { as: milestones, source: pm, query: "SELECT id, name, due FROM milestones" }
+      - select: { as: tickets, source: pm, query: "SELECT id, status, due, milestone_id FROM tickets" }
       - insight: fortschritt
       - time: { granularity: day }
     refresh: { strategy: debounced, ms: 2000 }
     cutoff: { fields: [stufe, kritische_meilensteine] }
     compare: { stufe: exact, kritische_meilensteine: set }
-  gesamtrisiko:
-    use: ../shared/insights.yaml#gesamtrisiko
   management_summary:
     evaluator: { type: llm, prompt: prompts/summary.md, schema: schemas.summary }
     deps: [{ insight: gesamtrisiko }, { insight: empfehlungen }]
@@ -100,7 +100,8 @@ insights:
 
 Regeln der Definition:
 
-- `deps` sind statisch. `select` deckt Objekt-, Attribut- und Mengenabhängigkeiten ab; `aggregate` ist ein `select` mit Aggregat. Die gelesenen Tabellen ermittelt der Provider beim Laden (`EXPLAIN QUERY PLAN`) oder sie stehen explizit in `tables:`.
+- `deps` sind statisch. `select` deckt Objekt-, Attribut- und Mengenabhängigkeiten ab; `aggregate` ist ein `select` mit Aggregat. `as` benennt das Ergebnis für Prompt und Evaluator; ohne `as` heißt es `select<Index>`. Eine Abhängigkeit `insight` heißt wie die Vorgänger-Erkenntnis, `time` heißt `time`.
+- `evaluator.type: sql` führt eine eigene Abfrage gegen `source` aus. `mode: row` (Standard) liefert die erste Zeile als Objekt, `mode: rows` liefert `{ rows: [...] }`. Die gelesenen Tabellen müssen in den `deps` stehen. Die gelesenen Tabellen ermittelt der Provider beim Laden (`EXPLAIN QUERY PLAN`) oder sie stehen explizit in `tables:`.
 - Ein Evaluator darf dynamische Abhängigkeiten `refs: [{ source, table, id }]` zurückgeben. Sie werden gespeichert, im Protokoll und in der Herkunft angezeigt und führen bei Änderung des referenzierten Objekts zusätzlich zur Invalidierung. Sie ersetzen oder verengen die statischen Selektionen nie (F05).
 - `cutoff.fields` legt den für Nachfolger relevanten Teil des Ergebnisses fest (F07). `compare` legt den Vergleich für den Konsistenznachweis fest: `exact`, `set`, `number: { tolerance }`. Freitextfelder werden nicht verglichen.
 - `evaluator.type: composite` verkettet Evaluatoren, das Ergebnis eines Schritts ist Eingabe des nächsten (F08, z. B. SQL-Vorauswertung und LLM-Formulierung).
@@ -113,7 +114,7 @@ SQLite-Datei `aimv/data/store.db`, Tabellen:
 
 | Tabelle | Inhalt |
 |---|---|
-| `insight` | `key`, `definition_fp`, `state`, `generation`, `result` (JSON), `text`, `rationale`, `cutoff_hash`, `labels`, `evaluated_at`, `last_good_result`, `last_good_at`, `error`, `attempts` |
+| `insight` | `key`, `view`, `name`, `definition_fp`, `state`, `result` (JSON), `text`, `rationale`, `cutoff_hash`, `labels`, `evaluated_at`, `error`, `attempts`. `result` und `evaluated_at` gehören immer zur letzten erfolgreichen Auswertung; `state` sagt, ob sie aktuell ist. |
 | `dependency` | `insight_key`, `kind` (`select`, `insight`, `time`, `dynamic`), `target`, `fingerprint` |
 | `view_member` | `view`, `name`, `insight_key` |
 | `event_log` | Zeitpunkt, `insight_key`, Ereignis (`invalidated`, `skipped`, `evaluated`, `cutoff`, `failed`, `discarded`, `restored`), Grund |
@@ -124,20 +125,22 @@ Nach einem Neustart lädt die Engine die Definitionen, gleicht Definitions-Finge
 
 ## Identität und Wiederverwendung
 
-Der Schlüssel einer Erkenntnis ist der Hash über Definitions-Fingerprint und kanonisierte Abhängigkeitsdeklarationen einschließlich Quellidentität (Provider, Datenbank). Der Name innerhalb einer Sicht gehört nicht dazu. Zwei Sichten mit gleicher Definition über gleichem Eingabekontext teilen sich so eine materialisierte Erkenntnis (AK17). Die Sicht `portfolio` nutzt über `use:` die Erkenntnis `gesamtrisiko` des Projekts und wird ohne Evaluator-Aufruf zusammengestellt.
+Der Schlüssel einer Erkenntnis ist `<view>/<name>` der Sicht, die sie definiert. Er bleibt bei Änderungen der Definition gleich; eine Definitionsänderung wird über den Definitions-Fingerprint erkannt. Ein Schlüssel aus dem Inhalt der Definition hätte bei jeder Prompt-Änderung auch die Schlüssel aller Nachfolger geändert und den Early Cutoff ausgehebelt.
+
+Eine Sicht übernimmt die Erkenntnis einer anderen Sicht mit `use: <view>/<name>`. Sie zeigt dann auf dieselbe materialisierte Erkenntnis, eine eigene Auswertung gibt es nicht (AK17). Die Registry lädt die referenzierte Sicht mit. Die Sicht `portfolio` nutzt so `projektstatus/gesamtrisiko` und wird ohne Evaluator-Aufruf zusammengestellt.
 
 ## Datenfluss
 
 1. **Hinweis.** Ein Change Detector liefert `{ source, tables?, ids?, eventId? }`. Detektoren: Polling (periodisch Fingerprints aller Selektionen einer Quelle), Snapshot (Vergleich mit gespeichertem Tabellen-Hash), Events (`POST /events`). Bereits gesehene `eventId` werden verworfen. Explizite Invalidierung erfolgt für Erkenntnis, Sicht oder Definition.
-2. **Invalidierung.** Ein Index (Quelle, Tabelle) → Erkenntnisse liefert die Kandidaten, dynamische Abhängigkeiten werden über (Quelle, Tabelle, ID) zugeordnet. Kandidaten und ihre transitiven Nachfolger werden STALE, `generation` wird erhöht, der Grund wird protokolliert („Tabelle tickets geändert", „Vorgänger terminrisiko STALE", „Definition geändert").
+2. **Invalidierung.** Ein Index (Quelle, Tabelle) → Erkenntnisse liefert die Kandidaten, dynamische Abhängigkeiten werden über (Quelle, Tabelle, ID) zugeordnet. Kandidaten und ihre transitiven Nachfolger werden STALE, der Grund wird protokolliert („Tabelle tickets geändert", „Vorgänger terminrisiko STALE", „Definition geändert").
 3. **Auswertung.** Topologisch nach Ebenen, innerhalb einer Ebene parallel (Obergrenze konfigurierbar, Standard 4). Je STALE-Erkenntnis:
    1. Aktuelle Eingabe-Fingerprints berechnen. Vorgänger, die selbst STALE sind, werden vorher ausgewertet (Pull).
    2. Alle Fingerprints einschließlich Definition unverändert: Zustand VALID, kein Evaluator-Aufruf, Ereignis `skipped` mit Grund „Eingaben unverändert" (AK03, AK07).
-   3. Sonst Zustand EVALUATING, `generation` und Fingerprints merken, Evaluator aufrufen.
+   3. Sonst Zustand EVALUATING, Fingerprints merken, Evaluator aufrufen. Je Erkenntnis läuft höchstens eine Auswertung gleichzeitig.
    4. Ergebnis gegen das zod-Schema prüfen. LLM-Evaluatoren erhalten einen Korrekturversuch mit der Fehlermeldung; scheitert auch dieser, gilt die Auswertung als fehlgeschlagen.
    5. Cutoff-Hash berechnen. Gleich dem bisherigen: Ereignis `cutoff`, Nachfolger erhalten beim Prüfen in Schritt 2 unveränderte Fingerprints und werden übersprungen.
-   6. Veröffentlichen per Compare-and-Set: nur wenn `generation` unverändert ist und die erneut gelesenen Eingabe-Fingerprints den gemerkten entsprechen. Sonst Ereignis `discarded`, Zustand STALE, erneut einreihen. Ein veraltetes Ergebnis überschreibt nie ein neueres und wird nie als VALID ausgewiesen (AK14, F12).
-4. **Fehler.** Zustand FAILED, `last_good_result` und `last_good_at` bleiben, `error` und `attempts` werden gesetzt (AK13). Wiederholung nach Retry-Policy (`retry: { max: 3, backoffMs: 1000 }`) oder manuell. Nachfolger bleiben STALE. Andere Zweige der Sicht werden weiter ausgewertet.
+   6. Veröffentlichen per Compare-and-Set: Die Eingabe-Fingerprints werden erneut gelesen und mit den gemerkten verglichen, im selben synchronen Abschnitt wie das Schreiben. Nur bei Gleichheit wird das Ergebnis VALID. Sonst Ereignis `discarded`, Zustand STALE, erneut einreihen. Ein veraltetes Ergebnis überschreibt nie ein neueres und wird nie als VALID ausgewiesen (AK14, F12).
+4. **Fehler.** Zustand FAILED, `result` und `evaluated_at` der letzten erfolgreichen Auswertung bleiben, `error` und `attempts` werden gesetzt (AK13). Wiederholung nach Retry-Policy (`retry: { max: 3, backoffMs: 1000 }`) oder manuell. Nachfolger bleiben STALE. Andere Zweige der Sicht werden weiter ausgewertet.
 
 ## Aktualisierungsstrategien
 
@@ -195,13 +198,13 @@ Web-UI: Mermaid-Graph je Sicht mit Knotenfarbe nach Zustand, Live-Aktualisierung
 | `budgetentwicklung` | function | worklogs, budget |
 | `terminrisiko` | llm | milestones, tickets, fortschritt, time |
 | `ressourcenengpaesse` | composite (sql + llm) | resources, tickets |
-| `gesamtrisiko` | rules | terminrisiko, ressourcenengpaesse, budgetentwicklung, risks |
-| `empfehlungen` | llm | gesamtrisiko, terminrisiko, ressourcenengpaesse |
+| `gesamtrisiko` | rules | terminrisiko, ressourcenengpaesse, budgetentwicklung |
+| `empfehlungen` | llm | gesamtrisiko, terminrisiko, ressourcenengpaesse, risks |
 | `management_summary` | llm | gesamtrisiko, empfehlungen, fortschritt |
 
 **support** (zweiter Fall, AK23). SQLite-Tabelle `support_tickets`. Erkenntnisse `sla_verletzungen` (sql), `themencluster` (llm), `kundenstimmung` (llm), `wochenzusammenfassung` (llm, `time: week`, `scheduled`).
 
-**portfolio** (AK17). Nutzt `gesamtrisiko` aus `shared/insights.yaml` und `sla_verletzungen`.
+**portfolio** (AK17). Nutzt `use: projektstatus/gesamtrisiko` und `use: support/sla_verletzungen`.
 
 ## Nachweis
 
@@ -236,11 +239,11 @@ Das Fake-LLM ruft je Prompt eine Fixture-Funktion aus `usecases/<name>/fake.ts` 
 | AK10 | `debounced` |
 | AK11 | sql, function, rules, llm, composite in projektstatus |
 | AK12 | `eager`, `debounced`, `lazy`, `scheduled`, `manual` |
-| AK13 | FAILED mit `last_good_result` |
-| AK14 | Compare-and-Set über `generation` und Fingerprints |
+| AK13 | FAILED mit dem letzten erfolgreichen `result` |
+| AK14 | Compare-and-Set über die Fingerprints |
 | AK15 | Zyklusprüfung mit Pfad |
 | AK16 | Definitions-Fingerprint |
-| AK17 | inhaltsadressierter Schlüssel, `use:`, Labels |
+| AK17 | `use:` auf denselben Schlüssel, Labels |
 | AK18 | `provenance`-Endpunkt |
 | AK19 | `recompute?full=true` |
 | AK20 | Tabelle `metric` |
