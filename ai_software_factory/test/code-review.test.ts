@@ -4,11 +4,14 @@ import { InvalidOutputError } from '../src/agents/errors.ts'
 import { markerOf, withMarker } from '../src/github/markers.ts'
 import type { Comment, MergeResult } from '../src/github/types.ts'
 import { withSpec } from '../src/issue.ts'
-import { MAX_CODE_REVIEW_ROUNDS, createCodeReviewStep } from '../src/steps/code-review.ts'
+import { createCodeReviewStep } from '../src/steps/code-review.ts'
 import type { CheckResult } from '../src/workspace/checks.ts'
 import { comment, issue } from './helpers/fake-github.ts'
+import { testRole } from './helpers/role-config.ts'
 import { fakeSession } from './helpers/fake-session.ts'
 import { fakeWorktrees } from './helpers/fake-worktrees.ts'
+
+const ROLE = testRole('code-reviewer')
 
 const body = withSpec('Notizen anlegen', '### Beschreibung\nX\n\n### Akzeptanzkriterien\n1. Wenn A, dann B.')
 const approve = { verdict: 'approve', comments: [] }
@@ -26,6 +29,7 @@ function step(outputs: unknown[], options: { checks?: CheckResult[]; merge?: Mer
   const wt = fakeWorktrees({ checks: options.checks, diff: 'diff --git a/src/server/routes.ts' })
   const merges: string[] = []
   const handler = createCodeReviewStep({
+    role: ROLE,
     session: fake.session,
     worktrees: wt.worktrees,
     base: 'main',
@@ -54,7 +58,7 @@ test('changes in Runde 1: Kommentar am Issue und im PR, zurück in die Implement
   const outcome = await handler(ctx())
   assert.equal(outcome.status, 'implementierung')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'changes')
-  assert.match(outcome.comments[0] ?? '', new RegExp(`Code-Review-Runde 1 von ${MAX_CODE_REVIEW_ROUNDS}`))
+  assert.match(outcome.comments[0] ?? '', new RegExp(`Code-Review-Runde 1 von ${ROLE.maxRounds}`))
   assert.match(outcome.comments[0] ?? '', /`src\/server\/routes\.ts:12` SQL ohne Parameter\./)
   assert.deepEqual(outcome.pr?.comments, outcome.comments)
   assert.equal(outcome.pr?.head, 'factory/issue-1')
@@ -63,7 +67,7 @@ test('changes in Runde 1: Kommentar am Issue und im PR, zurück in die Implement
 
 test('changes in der letzten Runde: eskaliert', async () => {
   const { handler } = step([changes])
-  const previous = Array.from({ length: MAX_CODE_REVIEW_ROUNDS - 1 }, (_, i) =>
+  const previous = Array.from({ length: ROLE.maxRounds - 1 }, (_, i) =>
     comment(withMarker({ kind: 'changes', role: 'code-reviewer', run: `c${i}` }, 'x')),
   )
   const outcome = await handler(ctx(previous))

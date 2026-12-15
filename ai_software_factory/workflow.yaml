@@ -1,0 +1,32 @@
+# Parameter je Rolle. Einzige Quelle: Fehlt etwas oder ist es ungültig, startet kein Tick.
+# Vorrang für Modell und Backend: Rolle, dann FACTORY_MODEL/FACTORY_BACKEND, dann defaults.
+# Modellnamen hängen am Backend: defaults.model gilt nur für Rollen mit defaults.backend.
+defaults:
+  backend: openrouter
+  model: anthropic/claude-opus-5
+
+roles:
+  refiner:
+    maxTurns: 30
+    maxBudgetUsd: 1
+    prompt: src/agents/prompts/refiner.md
+  refinement-reviewer:
+    maxTurns: 20
+    maxBudgetUsd: 1
+    maxRounds: 3
+    prompt: src/agents/prompts/refinement-reviewer.md
+  implementer:
+    maxTurns: 100
+    maxBudgetUsd: 3
+    maxRounds: 3
+    prompt: src/agents/prompts/implementer.md
+  code-reviewer:
+    maxTurns: 30
+    maxBudgetUsd: 1
+    maxRounds: 3
+    prompt: src/agents/prompts/code-reviewer.md
+  qs:
+    maxTurns: 80
+    maxBudgetUsd: 3
+    maxRounds: 3
+    prompt: src/agents/prompts/qs.md

@@ -4,9 +4,12 @@ import { markerOf, withMarker } from '../src/github/markers.ts'
 import type { Comment } from '../src/github/types.ts'
 import { withSpec } from '../src/issue.ts'
 import { InvalidOutputError } from '../src/agents/errors.ts'
-import { MAX_REVIEW_ROUNDS, createRefinementReviewStep } from '../src/steps/refinement-review.ts'
+import { createRefinementReviewStep } from '../src/steps/refinement-review.ts'
 import { comment, issue } from './helpers/fake-github.ts'
+import { testRole } from './helpers/role-config.ts'
 import { fakeSession } from './helpers/fake-session.ts'
+
+const ROLE = testRole('refinement-reviewer')
 
 const DOR = '# Definition of Ready\n1. Kriterium eins'
 const body = withSpec('Notizen anlegen', '### Beschreibung\nX\n\n### Akzeptanzkriterien\n1. Wenn A, dann B.')
@@ -23,6 +26,7 @@ const step = (outputs: unknown[]) => {
   return {
     ...fake,
     handler: createRefinementReviewStep({
+    role: ROLE,
       session: fake.session,
       cwd: '/w',
       definitionOfReady: DOR,
@@ -60,13 +64,13 @@ test('revise in Runde 1: zurück ins Refinement mit Befunden', async () => {
   const outcome = await handler(ctx())
   assert.equal(outcome.status, 'refinement')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'review')
-  assert.match(outcome.comments[0] ?? '', new RegExp(`Review-Runde 1 von ${MAX_REVIEW_ROUNDS}`))
+  assert.match(outcome.comments[0] ?? '', new RegExp(`Review-Runde 1 von ${ROLE.maxRounds}`))
   assert.match(outcome.comments[0] ?? '', /nicht beobachtbar/)
 })
 
 test('revise in der letzten Runde: eskaliert', async () => {
   const { handler } = step([{ verdict: 'revise', findings: ['(5) zu groß'], questions: [] }])
-  const previous = Array.from({ length: MAX_REVIEW_ROUNDS - 1 }, (_, i) => reviewComment(i + 1))
+  const previous = Array.from({ length: ROLE.maxRounds - 1 }, (_, i) => reviewComment(i + 1))
   const outcome = await handler(ctx(previous))
   assert.equal(outcome.status, 'eskaliert')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'escalated')
@@ -95,5 +99,5 @@ test('Prompt enthält Definition of Ready und Spezifikation', async () => {
   const prompt = requests[0]?.prompt ?? ''
   assert.match(prompt, /<<<DEFINITION_OF_READY\n# Definition of Ready/)
   assert.match(prompt, /<<<SPEZIFIKATION/)
-  assert.match(requests[0]?.instructions ?? '', /Refinement-Reviewer/)
+  assert.equal(requests[0]?.instructions, 'Anweisungen für refinement-reviewer')
 })

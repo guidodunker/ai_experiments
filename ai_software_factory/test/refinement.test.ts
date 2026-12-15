@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { markerOf } from '../src/github/markers.ts'
 import { SPEC_HEADING, specOf, withSpec } from '../src/issue.ts'
 import { createRefinementStep } from '../src/steps/refinement.ts'
+import { testRole } from './helpers/role-config.ts'
 import { comment, issue } from './helpers/fake-github.ts'
 import { fakeSession } from './helpers/fake-session.ts'
 
@@ -21,7 +22,7 @@ const ctx = (body = 'Notizen anlegen', comments = [] as ReturnType<typeof commen
 
 test('ohne Rückfragen: Spezifikation in die Beschreibung, weiter ins Review', async () => {
   const { session } = fakeSession([output()])
-  const outcome = await createRefinementStep({ session, cwd: '/w' })(ctx())
+  const outcome = await createRefinementStep({ session, cwd: '/w', role: testRole('refiner') })(ctx())
   assert.equal(outcome.status, 'refinement-review')
   assert.ok((outcome.body ?? '').startsWith(`Notizen anlegen\n\n${SPEC_HEADING}`))
   assert.match(specOf(outcome.body ?? '') ?? '', /1\. Wenn ich eine Notiz speichere/)
@@ -32,7 +33,7 @@ test('ohne Rückfragen: Spezifikation in die Beschreibung, weiter ins Review', a
 
 test('mit Rückfragen: Fragen als Kommentar, wartet auf Antwort', async () => {
   const { session } = fakeSession([output(['Sollen Notizen Titel haben?'])])
-  const outcome = await createRefinementStep({ session, cwd: '/w' })(ctx())
+  const outcome = await createRefinementStep({ session, cwd: '/w', role: testRole('refiner') })(ctx())
   assert.equal(outcome.status, 'wartet-auf-antwort')
   assert.equal(markerOf(outcome.comments[0] ?? '')?.kind, 'questions')
   assert.match(outcome.comments[0] ?? '', /1\. Sollen Notizen Titel haben\?/)
@@ -42,18 +43,19 @@ test('mit Rückfragen: Fragen als Kommentar, wartet auf Antwort', async () => {
 test('Prompt enthält Anforderung, bisherige Spezifikation und Antwort des Menschen', async () => {
   const { session, requests } = fakeSession([output()])
   const body = withSpec('Notizen anlegen', 'alte Fassung')
-  await createRefinementStep({ session, cwd: '/w' })(ctx(body, [comment('Ja, mit Titel.')]))
+  await createRefinementStep({ session, cwd: '/w', role: testRole('refiner') })(ctx(body, [comment('Ja, mit Titel.')]))
   const prompt = requests[0]?.prompt ?? ''
   assert.match(prompt, /Notizen anlegen/)
   assert.match(prompt, /alte Fassung/)
   assert.match(prompt, /Ja, mit Titel\./)
-  assert.match(requests[0]?.instructions ?? '', /Refiner/)
+  assert.equal(requests[0]?.instructions, 'Anweisungen für refiner')
+  assert.equal(requests[0]?.maxTurns, 10)
   assert.equal(requests[0]?.cwd, '/w')
 })
 
 test('vorhandene Spezifikation wird ersetzt, nicht verdoppelt', async () => {
   const { session } = fakeSession([output()])
-  const outcome = await createRefinementStep({ session, cwd: '/w' })(ctx(withSpec('Notizen anlegen', 'alt')))
+  const outcome = await createRefinementStep({ session, cwd: '/w', role: testRole('refiner') })(ctx(withSpec('Notizen anlegen', 'alt')))
   assert.equal((outcome.body ?? '').split(SPEC_HEADING).length, 2)
   assert.doesNotMatch(outcome.body ?? '', /\balt\b/)
 })

@@ -3,17 +3,20 @@ import { withoutSecrets } from '../command.ts'
 
 type Env = Record<string, string | undefined>
 
-export type Backend = 'openrouter' | 'claude-login'
+export const BACKENDS = ['openrouter', 'claude-login'] as const
 
-const BACKENDS: Backend[] = ['openrouter', 'claude-login']
-const DEFAULT_MODEL: Record<Backend, string> = {
+export type Backend = (typeof BACKENDS)[number]
+
+export function isBackend(value: string): value is Backend {
+  return (BACKENDS as readonly string[]).includes(value)
+}
+
+export const DEFAULT_MODEL: Record<Backend, string> = {
   openrouter: 'anthropic/claude-opus-5',
   'claude-login': 'claude-opus-5',
 }
 
-export type BackendChoice = {
-  backend: Backend
-  model: string
+export type BackendEnvironment = {
   /** Umgebung der Sitzung, immer ohne Geheimnisse */
   sessionEnv: Env
   /** Eigenes Claude-Code-Verzeichnis, muss vor der Sitzung existieren */
@@ -29,31 +32,20 @@ function setting(env: Env, name: string): string | undefined {
  * Bei `openrouter` sieht die Sitzung den Claude-Code-Login nicht: eigenes, leeres
  * Konfigurationsverzeichnis und leerer ANTHROPIC_API_KEY. Stimmt der Token nicht,
  * scheitert sie, statt auf den Login auszuweichen. Den GitHub-Token bekommt sie nie.
+ * Modell und Backend je Rolle bestimmt `src/workflow/config.ts`.
  */
-export function chooseBackend(env: Env, root: string): BackendChoice | { error: string } {
-  const name = setting(env, 'FACTORY_BACKEND') ?? 'openrouter'
-  if (!BACKENDS.includes(name as Backend)) {
-    return { error: `FACTORY_BACKEND=${name} ist unbekannt. Erlaubt: ${BACKENDS.join(', ')}.` }
-  }
-  const backend = name as Backend
-  const model = setting(env, 'FACTORY_MODEL') ?? DEFAULT_MODEL[backend]
+export function prepareBackend(backend: Backend, env: Env, root: string): BackendEnvironment | { error: string } {
   if (backend === 'claude-login') {
     const apiKey = setting(env, 'ANTHROPIC_API_KEY')
-    return {
-      backend,
-      model,
-      sessionEnv: { ...withoutSecrets(env), ...(apiKey === undefined ? {} : { ANTHROPIC_API_KEY: apiKey }) },
-    }
+    return { sessionEnv: { ...withoutSecrets(env), ...(apiKey === undefined ? {} : { ANTHROPIC_API_KEY: apiKey }) } }
   }
 
   const key = setting(env, 'OPENROUTER_API_KEY')
   if (key === undefined) {
-    return { error: 'OPENROUTER_API_KEY fehlt. Die Fabrik läuft über OpenRouter (FACTORY_BACKEND=openrouter).' }
+    return { error: 'OPENROUTER_API_KEY fehlt. Mindestens eine Rolle läuft über OpenRouter (workflow.yaml, FACTORY_BACKEND).' }
   }
   const configDir = join(root, '.claude-factory')
   return {
-    backend,
-    model,
     configDir,
     sessionEnv: {
       ...withoutSecrets(env),

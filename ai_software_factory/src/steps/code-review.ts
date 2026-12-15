@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { runRole } from '../agents/role.ts'
 import type { RunSession } from '../agents/types.ts'
@@ -8,12 +7,10 @@ import type { RunRecord } from '../runlog.ts'
 import { numbered } from '../text.ts'
 import { branchOf, type Worktrees } from '../workspace/worktree.ts'
 import { describeIssue, fence } from './context.ts'
+import type { RoundRoleConfig } from '../workflow/config.ts'
 import type { Outcome, StepHandler } from './types.ts'
 
-const INSTRUCTIONS = readFileSync(new URL('../agents/prompts/code-reviewer.md', import.meta.url), 'utf8')
 const ROLE = 'code-reviewer'
-
-export const MAX_CODE_REVIEW_ROUNDS = 3
 
 const ReviewComment = z.object({
   file: z.string().min(1),
@@ -30,6 +27,7 @@ export type CodeReviewDeps = {
   worktrees: Worktrees
   base: string
   merge: (head: string, title: string) => Promise<MergeResult>
+  role: RoundRoleConfig
 }
 
 function render(comments: z.infer<typeof ReviewComment>[]): string {
@@ -55,12 +53,12 @@ export function createCodeReviewStep(deps: CodeReviewDeps): StepHandler {
 
     const requestChanges = (text: string, runs: RunRecord[]): Outcome => {
       const round = countFactoryComments(ctx.comments, 'changes', ROLE) + 1
-      if (round >= MAX_CODE_REVIEW_ROUNDS) {
-        return escalate(`Nach ${MAX_CODE_REVIEW_ROUNDS} Code-Review-Runden nicht abgenommen:\n\n${text}`, runs)
+      if (round >= deps.role.maxRounds) {
+        return escalate(`Nach ${deps.role.maxRounds} Code-Review-Runden nicht abgenommen:\n\n${text}`, runs)
       }
       const comment = withMarker(
         { kind: 'changes', role: ROLE, run: ctx.runId },
-        `Code-Review-Runde ${round} von ${MAX_CODE_REVIEW_ROUNDS}, Änderungen nötig:\n\n${text}`,
+        `Code-Review-Runde ${round} von ${deps.role.maxRounds}, Änderungen nötig:\n\n${text}`,
       )
       return {
         status: 'implementierung',
@@ -78,7 +76,7 @@ export function createCodeReviewStep(deps: CodeReviewDeps): StepHandler {
 
     const { output, run } = await runRole(deps.session, {
       role: ROLE,
-      instructions: INSTRUCTIONS,
+      settings: deps.role,
       cwd: dir,
       prompt: `${describeIssue(issue, ctx.comments)}\n\n${fence('DIFF', await deps.worktrees.diff(dir))}`,
       output: CodeReviewerOutput,
