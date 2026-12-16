@@ -36,3 +36,15 @@ function withEmbedded(spec: Spec, entities: Set<string>): Set<string> {
   }
   return entities;
 }
+
+
+/** Eine Specification Issue hängt an ihrer Operation und an den Regeln, die der Text der Operation namentlich nennt. */
+export function issueDependencies(spec: Spec, operation: string): Record<string, string> {
+  const def = spec.operations[operation];
+  const text = def ? [...def.require, ...def.effect, def.returns ?? ''].join('\n') : '';
+  const ids = [`operation:${operation}`];
+  for (const rule of Object.keys(spec.rules)) if (new RegExp(`\\b${rule}\\b`).test(text)) ids.push(`rule:${rule}`);
+  const result: Record<string, string> = {};
+  for (const id of ids.sort()) result[id] = spec.hashes[id] ?? '';
+  return result;
+}

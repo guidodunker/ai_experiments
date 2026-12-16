@@ -16,6 +16,10 @@ CREATE TABLE IF NOT EXISTS plans (
   id TEXT PRIMARY KEY, app TEXT NOT NULL, operation TEXT NOT NULL, spec_version TEXT NOT NULL, version INTEGER NOT NULL,
   ir TEXT, status TEXT NOT NULL, dependencies TEXT NOT NULL, report TEXT NOT NULL, model TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS issues (
+  id TEXT PRIMARY KEY, app TEXT NOT NULL, operation TEXT NOT NULL, spec_version TEXT NOT NULL, type TEXT NOT NULL,
+  reason TEXT NOT NULL, dependencies TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, closed_at TEXT
+);
 CREATE TABLE IF NOT EXISTS outbox (
   seq INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT NOT NULL, event TEXT NOT NULL, payload TEXT NOT NULL,
   execution_id TEXT NOT NULL, created_at TEXT NOT NULL
