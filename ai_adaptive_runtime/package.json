@@ -8,7 +8,8 @@
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "test:one": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test",
     "typecheck": "tsc",
-    "akr": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/cli.ts"
+    "akr": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/cli.ts",
+    "demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning usecases/order-management/demo.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

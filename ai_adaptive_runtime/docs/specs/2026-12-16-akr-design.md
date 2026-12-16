@@ -164,7 +164,7 @@ Je Anwendung und Operation gibt es höchstens einen aktiven Plan.
 4. Scheitert 2 oder 3, gibt es genau einen Korrekturversuch, der die Fehlermeldungen erhält. Höchstens zwei KI-Aufrufe je Planung. Scheitert auch der zweite Plan: Status `REJECTED`, Prüfbericht gespeichert, Ergebnis `PLANNING_FAILED`.
 5. Alle Szenarien grün: `VALIDATED`, die Anfrage wird ausgeführt. Kein Szenario für die Operation: `PENDING_APPROVAL`, bis `akr approve <plan>` (Fail Closed).
 
-Eine Issue wird gespeichert und sperrt die Operation, bis eine neue Spec-Version die Operation oder eine ihrer Regeln ändert.
+Eine Issue wird gespeichert und sperrt die Operation, bis eine neue Spec-Version die Operation oder eine ihrer Regeln ändert. Die Regeln einer Operation sind die, die ihr Text (REQUIRE, EFFECT, `returns`) namentlich nennt.
 
 ### Abhängigkeiten
 
@@ -190,7 +190,9 @@ Zu jeder Abhängigkeit speichert der Plan den Element-Hash. Invarianten und Poli
    - nichts geändert: in die neue Version übernehmen.
 4. Issues, deren Operation oder Regeln sich geändert haben, schließen.
 5. Aktive Version und Planstatus in einer SQLite-Transaktion umschalten.
-6. Mit `--replan`: für alle invalidierten Operationen sofort neu planen; sonst bei der nächsten Anfrage.
+6. Mit `--replan`: für alle invalidierten Operationen sofort neu planen; sonst bei der nächsten Anfrage. Jede dieser Planungen steht im Audit mit dem Ergebnis `PLANNED`.
+
+Ein übernommener Plan wird als neue Planversion mit derselben IR für die neue Spec-Version angelegt; der alte Eintrag bleibt der Version zugeordnet, unter der frühere Ausführungen liefen.
 
 `akr invalidate <plan>` setzt einen Plan ohne Spec-Änderung auf `INVALIDATED` (AK-19).
 
@@ -206,7 +208,9 @@ Zu jeder Abhängigkeit speichert der Plan den Element-Hash. Invarianten und Poli
 6. Commit, bei `dryRun` oder Fehler Rollback.
 7. Audit-Eintrag schreiben, auch bei Ablehnung.
 
-Schreibzugriffe laufen über `BEGIN IMMEDIATE` seriell; jede Ausführung ist an genau eine Spec-Version gebunden (§9.2, AK-22).
+Schreibzugriffe laufen über `BEGIN IMMEDIATE` seriell; jede Ausführung ist an genau eine Spec-Version gebunden (§9.2, AK-22). Unter der Schreibsperre prüft die Runtime erneut, dass Spec-Version und Plan noch aktiv sind; ein anderer Prozess kann sie zwischen Nachschlagen und Sperre geändert haben.
+
+Ein Probelauf (`dryRun`) führt auch Pläne aus, die auf Freigabe warten, prüft Invarianten und liefert die verworfenen Änderungen zurück (AK-21).
 
 ### Ergebnisse
 
@@ -224,7 +228,7 @@ Schreibzugriffe laufen über `BEGIN IMMEDIATE` seriell; jede Ausführung ist an 
 | `LLM_UNAVAILABLE` | KI nicht erreichbar, Planung nötig | gecachte Pläne laufen weiter (AK-11) |
 | `COST_LIMIT` | Kostenlimit der Anwendung erreicht, Planung nötig | gecachte Pläne laufen weiter |
 
-Das Kostenlimit in USD steht je Anwendung in der Konfiguration.
+Das Kostenlimit in USD steht je Anwendung in der Konfiguration (`RuntimeOptions.costLimits`, in der CLI `AKR_COST_LIMITS` als JSON). Die Runtime vergleicht es vor jeder Planung mit der Summe der Kosten im Audit; eine laufende Planung kann es überschreiten.
 
 ## Audit und Kosten
 
@@ -252,7 +256,7 @@ Ein Audit-Eintrag enthält die Felder aus §15 (Ausführungs-ID, Anwendung, Spec
 ## Anwendungsfall `order-management`
 
 - `spec-v1.yaml`: Entitäten `Customer`, `Product`, `Order`, `OrderPosition`; Regel `Preisberechnung`; Operationen `CreateOrder`, `CancelOrder` (gibt den Bestand zurück, setzt `CANCELLED`), `CalculateOffer` (berechnet den Preis ohne Schreibzugriff), `UpdateCustomer`; Invarianten, Policies, Szenarien.
-- `spec-v2.yaml`: nur `Preisberechnung` geändert (anderer Rabatt). Erwartet: `CreateOrder` und `CalculateOffer` werden `INVALIDATED` (§9.1), `CancelOrder` ebenfalls, weil es `Order` schreibt und die Regel `appliesTo: [Order, OrderPosition]` trägt (konservativ); `UpdateCustomer` bleibt gültig.
+- `spec-v2.yaml`: `Preisberechnung` geändert (10 % statt 5 % Rabatt), dazu die beiden Szenarien, die Preise prüfen. Erwartet: `CreateOrder` und `CalculateOffer` werden `INVALIDATED` (§9.1), `CancelOrder` ebenfalls, weil es `Order` schreibt und die Regel `appliesTo: [Order, OrderPosition]` trägt (konservativ); `UpdateCustomer` bleibt gültig.
 - `seed.yaml`: Kunden und Produkte.
 - `fake.ts`: Fake-Antworten je Operation und Spec-Version.
 
