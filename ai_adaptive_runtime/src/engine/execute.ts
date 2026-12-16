@@ -19,12 +19,22 @@ export interface Outcome {
   message?: string;
   violated?: string[];
   trace: TraceEntry[];
-  /** Nur bei SUCCESS gefüllt; nach einem Rollback gibt es keine Änderungen. */
+  /** Nur bei SUCCESS gefüllt; beim Probelauf die geprüften und verworfenen Änderungen. */
   changes: Change[];
   events: Emitted[];
 }
 
 export type Precheck = { ok: true; input: Record<string, Json> } | { ok: false; outcome: Outcome };
+
+export interface PlanRunOptions {
+  /** Plan ausführen und Invarianten prüfen, dann alle Änderungen verwerfen. */
+  dryRun?: boolean;
+  /**
+   * Läuft nach BEGIN IMMEDIATE, also unter der Schreibsperre: Zwischen dem Nachschlagen des Plans und der Sperre kann
+   * ein anderer Prozess eine neue Version aktivieren oder den Plan invalidieren. Eine Meldung bricht vor dem ersten Schritt ab.
+   */
+  guard?: () => string | undefined;
+}
 
 export function precheck(spec: Spec, operationName: string, input: unknown, actor: Actor): Precheck {
   const fail = (status: OutcomeStatus, message: string): Precheck => ({ ok: false, outcome: { status, message, trace: [], changes: [], events: [] } });
@@ -45,6 +55,7 @@ export function executePlan(
   input: Record<string, Json>,
   registry: CapabilityRegistry,
   executionId: string,
+  options: PlanRunOptions = {},
 ): Outcome {
   const entities = new EntityStore(db, spec.application, spec);
   const interpreter = new Interpreter(registry, entities);
@@ -57,11 +68,20 @@ export function executePlan(
   });
   db.exec('BEGIN IMMEDIATE');
   try {
+    const blocked = options.guard?.();
+    if (blocked !== undefined) {
+      db.exec('ROLLBACK');
+      return outcome('EXECUTION_ERROR', { message: blocked });
+    }
     const value = interpreter.run(plan, input);
     const violated = violatedInvariants(spec, entities);
     if (violated.length > 0) {
       db.exec('ROLLBACK');
       return outcome('INVARIANT_VIOLATED', { violated });
+    }
+    if (options.dryRun) {
+      db.exec('ROLLBACK');
+      return outcome('SUCCESS', { value });
     }
     const insert = db.prepare('INSERT INTO outbox (app, event, payload, execution_id, created_at) VALUES (?, ?, ?, ?, ?)');
     const now = new Date().toISOString();

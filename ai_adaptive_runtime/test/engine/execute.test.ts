@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { builtinCapabilities } from '../../src/capabilities/registry.ts';
-import { describeOutcome, executePlan, precheck, type Outcome } from '../../src/engine/execute.ts';
+import { describeOutcome, executePlan, precheck, type Outcome, type PlanRunOptions } from '../../src/engine/execute.ts';
 import { PlanSchema, type Plan } from '../../src/ir/plan.ts';
 import type { Json } from '../../src/json.ts';
 import { parseSpec } from '../../src/spec/load.ts';
@@ -25,9 +25,9 @@ function setup() {
 
 type Setup = ReturnType<typeof setup>;
 
-function exec(ctx: Setup, operation: string, input: Json, actor: Actor = customer, plan: Plan = planOf(operation)): Outcome {
+function exec(ctx: Setup, operation: string, input: Json, actor: Actor = customer, plan: Plan = planOf(operation), options: PlanRunOptions = {}): Outcome {
   const pre = precheck(ctx.spec, operation, input, actor);
-  return pre.ok ? executePlan(ctx.db, ctx.spec, plan, pre.input, ctx.registry, 'exec-test') : pre.outcome;
+  return pre.ok ? executePlan(ctx.db, ctx.spec, plan, pre.input, ctx.registry, 'exec-test', options) : pre.outcome;
 }
 
 const stock = (ctx: Setup, id: string): number => (ctx.entities.get('Product', id) as { stock: number }).stock;
@@ -116,4 +116,25 @@ test('CalculateOffer rechnet ohne Datenänderung', () => {
   assert.equal((outcome.value as { totalPrice: number }).totalPrice, 118.99);
   assert.deepEqual(outcome.changes, []);
   assert.equal(ctx.entities.snapshot(), before);
+});
+
+test('ein Probelauf prüft alles und verwirft die Änderungen', () => {
+  const ctx = setup();
+  const before = ctx.entities.snapshot();
+  const outcome = exec(ctx, 'CreateOrder', { customerId: 'c1', positions: [{ productId: 'p1', quantity: 10 }] }, customer, planOf('CreateOrder'), { dryRun: true });
+  assert.equal(outcome.status, 'SUCCESS', describeOutcome(outcome));
+  assert.equal((outcome.value as { totalPrice: number }).totalPrice, 95);
+  assert.deepEqual(outcome.changes.map((change) => change.type), ['Product', 'Order']);
+  assert.equal(ctx.entities.snapshot(), before);
+  assert.equal(ctx.db.prepare('SELECT count(*) AS n FROM outbox').get()?.n, 0);
+});
+
+test('ein Einwand des Wächters bricht vor dem ersten Schritt ab', () => {
+  const ctx = setup();
+  const before = ctx.entities.snapshot();
+  const input = { customerId: 'c1', positions: [{ productId: 'p1', quantity: 1 }] };
+  const blocked = exec(ctx, 'CreateOrder', input, customer, planOf('CreateOrder'), { guard: () => 'Spezifikation gewechselt' });
+  assert.deepEqual([blocked.status, blocked.message, blocked.trace], ['EXECUTION_ERROR', 'Spezifikation gewechselt', []]);
+  assert.equal(ctx.entities.snapshot(), before);
+  assert.equal(exec(ctx, 'CreateOrder', input, customer, planOf('CreateOrder'), { guard: () => undefined }).status, 'SUCCESS');
 });
