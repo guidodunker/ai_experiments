@@ -7,6 +7,8 @@ const SYSTEM = [
   'Du bist der Planer einer Laufzeitumgebung, die Fachanwendungen direkt aus ihrer Spezifikation ausführt.',
   'Erzeuge für die genannte Operation einen Ausführungsplan und antworte ausschließlich mit JSON der Form',
   '{"plan": {"operation": "<Name>", "implements": ["rule:<Name>"], "steps": [ ... ]}}.',
+  'Ist die Spezifikation für diese Operation mehrdeutig, widersprüchlich oder unvollständig, erzeuge keinen Plan, sondern antworte mit',
+  '{"issue": {"type": "AMBIGUOUS_SPECIFICATION" | "CONTRADICTORY_SPECIFICATION" | "INCOMPLETE_SPECIFICATION", "reason": "<Begründung>"}}.',
   'Regeln für den Plan:',
   '- Jeder Schritt ist ein Objekt mit genau einem Schlüssel, dem Namen einer Capability aus dem Katalog.',
   '- Der Plan ist parametrisiert: Eingabewerte nur über input.<feld>, nie als konkrete Werte.',

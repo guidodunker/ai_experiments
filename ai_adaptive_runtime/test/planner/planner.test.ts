@@ -82,3 +82,25 @@ test('FakeLlm zählt Aufrufe und berechnet Kosten', async () => {
   assert.equal(llm.calls(), 1);
   await assert.rejects(llm.complete({ purpose: 'y', system: '', prompt: '' }), /keine Antwort für y/);
 });
+
+test('eine Issue der KI ersetzt den Plan, ohne Korrekturversuch', async () => {
+  const issue = { type: 'AMBIGUOUS_SPECIFICATION', reason: 'Rabatt je Position oder je Bestellung?' };
+  const llm = new FakeLlm().register(fixtures).queue('plan:CalculateOffer', { issue });
+  const result = await planner(llm).plan(spec, 'CalculateOffer');
+  assert.equal(result.status, 'ISSUE');
+  assert.deepEqual(result.issue, issue);
+  assert.equal(result.plan, null);
+  assert.equal(llm.calls('plan:CalculateOffer'), 1);
+});
+
+test('eine ungültige Issue führt zum Korrekturversuch', async () => {
+  const llm = new FakeLlm().register(fixtures).queue('plan:CalculateOffer', { issue: { type: 'UNKLAR', reason: 'x' } });
+  const result = await planner(llm).plan(spec, 'CalculateOffer');
+  assert.equal(result.status, 'VALIDATED');
+  assert.equal(llm.calls('plan:CalculateOffer'), 2);
+  assert.match(result.report.attempts[0]?.errors[0] ?? '', /issue\.type/);
+});
+
+test('der Prompt erlaubt eine Issue statt eines Plans', () => {
+  assert.match(buildPlanningRequest(spec, 'CalculateOffer', builtinCapabilities()).system, /\{"issue": \{"type": "AMBIGUOUS_SPECIFICATION"/);
+});

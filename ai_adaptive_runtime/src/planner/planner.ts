@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { CapabilityRegistry } from '../capabilities/registry.ts';
-import { PlannerAnswerSchema, type Plan } from '../ir/plan.ts';
+import { IssueAnswerSchema, PlannerAnswerSchema, type Plan, type SpecIssue } from '../ir/plan.ts';
+import { isRecord } from '../json.ts';
 import { computeDependencies } from '../plans/dependencies.ts';
 import type { Spec } from '../spec/types.ts';
 import { runScenarios, type ScenarioReport } from '../validation/scenarios.ts';
@@ -20,15 +21,18 @@ export interface PlanningReport {
 }
 
 export interface PlanningResult {
-  status: 'VALIDATED' | 'PENDING_APPROVAL' | 'REJECTED';
+  status: 'VALIDATED' | 'PENDING_APPROVAL' | 'REJECTED' | 'ISSUE';
   plan: Plan | null;
   dependencies: Record<string, string>;
   report: PlanningReport;
   usage: LlmUsage[];
+  /** Nur bei ISSUE: die begründete Meldung der KI statt eines Plans. */
+  issue?: SpecIssue;
 }
 
 interface CheckedAnswer {
   plan?: Plan;
+  issue?: SpecIssue;
   structure?: StructureResult;
   errors: string[];
   scenarios: ScenarioReport[];
@@ -53,6 +57,7 @@ export class Planner {
       usage.push(response.usage);
       const checked = this.#check(spec, operation, response.text);
       report.attempts.push({ errors: checked.errors, scenarios: checked.scenarios });
+      if (checked.issue) return { status: 'ISSUE', plan: null, dependencies: {}, report, usage, issue: checked.issue };
       lastPlan = checked.plan ?? lastPlan;
       if (checked.errors.length === 0 && checked.plan && checked.structure) {
         return {
@@ -74,6 +79,10 @@ export class Planner {
       data = JSON.parse(stripFence(text));
     } catch {
       return { errors: ['Antwort ist kein JSON'], scenarios: [] };
+    }
+    if (isRecord(data) && 'issue' in data) {
+      const answer = IssueAnswerSchema.safeParse(data);
+      return answer.success ? { issue: answer.data.issue, errors: [], scenarios: [] } : { errors: [z.prettifyError(answer.error)], scenarios: [] };
     }
     const parsed = PlannerAnswerSchema.safeParse(data);
     if (!parsed.success) return { errors: [z.prettifyError(parsed.error)], scenarios: [] };

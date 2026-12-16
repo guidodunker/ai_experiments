@@ -5,8 +5,10 @@ import { AuditLog, type AuditEntry, type ExecutionMode, type ResultStatus } from
 import { builtinCapabilities, type CapabilityRegistry } from './capabilities/registry.ts';
 import { executePlan, precheck } from './engine/execute.ts';
 import type { Json } from './json.ts';
-import { LlmUnavailableError, type Llm } from './planner/llm.ts';
+import { LlmUnavailableError, type Llm, type LlmUsage } from './planner/llm.ts';
 import { Planner, type PlanningResult } from './planner/planner.ts';
+import { issueDependencies } from './plans/dependencies.ts';
+import { describeIssue, IssueStore } from './plans/issues.ts';
 import { PlanStore, type StoredPlan } from './plans/store.ts';
 import { SpecRegistry } from './spec/registry.ts';
 import type { Spec } from './spec/types.ts';
@@ -33,11 +35,13 @@ export interface ExecutionResult {
 }
 
 type ResultDetails = Pick<ExecutionResult, 'value' | 'error' | 'message' | 'violated'>;
+type Obtained = { plan: StoredPlan } | { result: ResultStatus; message: string };
 
 export class Runtime {
   readonly db: DatabaseSync;
   readonly specs: SpecRegistry;
   readonly plans: PlanStore;
+  readonly issues: IssueStore;
   readonly audit: AuditLog;
   readonly registry: CapabilityRegistry;
   readonly #planner: Planner;
@@ -46,6 +50,7 @@ export class Runtime {
     this.db = openDatabase(options.dbPath);
     this.specs = new SpecRegistry(this.db);
     this.plans = new PlanStore(this.db);
+    this.issues = new IssueStore(this.db);
     this.audit = new AuditLog(this.db);
     this.registry = options.registry ?? builtinCapabilities();
     this.#planner = new Planner(options.llm, this.registry);
@@ -77,11 +82,7 @@ export class Runtime {
     const started = performance.now();
     const spec = this.#spec(app);
     const entry = this.#entry(spec, operation, actor);
-    const finish = (result: ResultStatus, details: ResultDetails = {}): ExecutionResult => {
-      Object.assign(entry, details, { result, durationMs: Math.round(performance.now() - started) });
-      this.audit.write(entry);
-      return { executionId: entry.id, status: result, mode: entry.executionMode, planId: entry.planId, ...details };
-    };
+    const finish = (result: ResultStatus, details: ResultDetails = {}): ExecutionResult => this.#finish(entry, started, result, details);
 
     const pre = precheck(spec, operation, input, actor);
     if (!pre.ok) {
@@ -93,35 +94,12 @@ export class Runtime {
     entry.validation.policy = 'PASSED';
 
     let stored = this.plans.current(app, operation, spec.version);
-    entry.executionMode = 'CACHED';
-    if (!stored) {
-      entry.executionMode = 'INTERPRETIVE';
-      let planning: PlanningResult;
-      try {
-        planning = await this.#planner.plan(spec, operation);
-      } catch (error) {
-        if (error instanceof LlmUnavailableError) return finish('LLM_UNAVAILABLE', { message: error.message });
-        throw error;
-      }
-      entry.aiInvocations = planning.usage.length;
-      entry.tokensIn = planning.usage.reduce((sum, usage) => sum + usage.tokensIn, 0);
-      entry.tokensOut = planning.usage.reduce((sum, usage) => sum + usage.tokensOut, 0);
-      entry.costUsd = planning.usage.reduce((sum, usage) => sum + usage.costUsd, 0);
-      stored = this.plans.create({
-        app,
-        operation,
-        specVersion: spec.version,
-        plan: planning.plan,
-        status: planning.status,
-        dependencies: planning.dependencies,
-        report: planning.report,
-        model: planning.usage.at(-1)?.model ?? 'unbekannt',
-      });
-      entry.planId = stored.id;
-      entry.planVersion = stored.version;
-      if (stored.status === 'REJECTED') {
-        return finish('PLANNING_FAILED', { message: planning.report.attempts.at(-1)?.errors.join('; ') ?? '' });
-      }
+    if (stored) {
+      entry.executionMode = 'CACHED';
+    } else {
+      const obtained = await this.#obtainPlan(spec, operation, entry);
+      if ('result' in obtained) return finish(obtained.result, { message: obtained.message });
+      stored = obtained.plan;
     }
     entry.planId = stored.id;
     entry.planVersion = stored.version;
@@ -140,6 +118,56 @@ export class Runtime {
 
   close(): void {
     this.db.close();
+  }
+
+  async #obtainPlan(spec: Spec, operation: string, entry: AuditEntry): Promise<Obtained> {
+    const app = spec.application;
+    const open = this.issues.open(app, operation);
+    if (open) return { result: 'SPEC_ISSUE', message: describeIssue(open) };
+    entry.executionMode = 'INTERPRETIVE';
+    let planning: PlanningResult;
+    try {
+      planning = await this.#planner.plan(spec, operation);
+    } catch (error) {
+      if (error instanceof LlmUnavailableError) return { result: 'LLM_UNAVAILABLE', message: error.message };
+      throw error;
+    }
+    recordUsage(entry, planning.usage);
+    const { status, issue } = planning;
+    if (issue) {
+      const created = this.issues.create({
+        app,
+        operation,
+        specVersion: spec.version,
+        type: issue.type,
+        reason: issue.reason,
+        dependencies: issueDependencies(spec, operation),
+      });
+      return { result: 'SPEC_ISSUE', message: describeIssue(created) };
+    }
+    if (status === 'ISSUE') throw new Error(`Planer meldet für ${operation} eine Issue ohne Inhalt`);
+    const stored = this.plans.create({
+      app,
+      operation,
+      specVersion: spec.version,
+      plan: planning.plan,
+      status,
+      dependencies: planning.dependencies,
+      report: planning.report,
+      model: planning.usage.at(-1)?.model ?? 'unbekannt',
+    });
+    entry.planId = stored.id;
+    entry.planVersion = stored.version;
+    if (stored.status === 'REJECTED') {
+      return { result: 'PLANNING_FAILED', message: planning.report.attempts.at(-1)?.errors.join('; ') ?? '' };
+    }
+    return { plan: stored };
+  }
+
+  #finish(entry: AuditEntry, started: number, result: ResultStatus, details: ResultDetails = {}): ExecutionResult {
+    Object.assign(entry, details, { result, durationMs: Math.round(performance.now() - started) });
+    this.audit.write(entry);
+    return { executionId: entry.id, status: result, mode: entry.executionMode, planId: entry.planId, ...details };
   }
 
   #spec(app: string): Spec {
@@ -170,4 +198,11 @@ export class Runtime {
       createdAt: new Date().toISOString(),
     };
   }
+}
+
+function recordUsage(entry: AuditEntry, usage: LlmUsage[]): void {
+  entry.aiInvocations = usage.length;
+  entry.tokensIn = usage.reduce((sum, item) => sum + item.tokensIn, 0);
+  entry.tokensOut = usage.reduce((sum, item) => sum + item.tokensOut, 0);
+  entry.costUsd = usage.reduce((sum, item) => sum + item.costUsd, 0);
 }
