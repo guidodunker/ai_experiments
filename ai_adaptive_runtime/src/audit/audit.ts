@@ -6,7 +6,14 @@ import type { Change } from '../state/entities.ts';
 import type { Actor } from '../validation/runtime-checks.ts';
 
 export type ExecutionMode = 'INTERPRETIVE' | 'CACHED' | 'NONE';
-export type ResultStatus = OutcomeStatus | 'AWAITING_APPROVAL' | 'PLANNING_FAILED' | 'LLM_UNAVAILABLE';
+export type ResultStatus =
+  | OutcomeStatus
+  | 'AWAITING_APPROVAL'
+  | 'PLANNING_FAILED'
+  | 'LLM_UNAVAILABLE'
+  | 'SPEC_ISSUE'
+  | 'COST_LIMIT'
+  | 'PLANNED';
 export type CheckResult = 'PASSED' | 'FAILED' | 'SKIPPED';
 
 export interface AuditEntry {
@@ -18,6 +25,8 @@ export interface AuditEntry {
   planId: string | null;
   planVersion: number | null;
   executionMode: ExecutionMode;
+  /** Probelauf: Änderungen wurden geprüft und verworfen. */
+  dryRun?: boolean;
   aiInvocations: number;
   tokensIn: number;
   tokensOut: number;
@@ -33,6 +42,29 @@ export interface AuditEntry {
   durationMs: number;
   createdAt: string;
 }
+
+export interface OperationStats {
+  app: string;
+  operation: string;
+  executions: number;
+  interpretive: number;
+  cached: number;
+  aiInvocations: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  durationMs: number;
+}
+
+const STATS_SELECT = `SELECT app, operation, count(*) AS executions,
+  sum(json_extract(entry, '$.executionMode') = 'INTERPRETIVE') AS interpretive,
+  sum(json_extract(entry, '$.executionMode') = 'CACHED') AS cached,
+  sum(json_extract(entry, '$.aiInvocations')) AS aiInvocations,
+  sum(json_extract(entry, '$.tokensIn')) AS tokensIn,
+  sum(json_extract(entry, '$.tokensOut')) AS tokensOut,
+  sum(json_extract(entry, '$.costUsd')) AS costUsd,
+  sum(json_extract(entry, '$.durationMs')) AS durationMs
+FROM audit`;
 
 export class AuditLog {
   readonly #db: DatabaseSync;
@@ -59,6 +91,22 @@ export class AuditLog {
         : this.#db.prepare('SELECT entry FROM audit WHERE app = ? ORDER BY rowid DESC LIMIT ?').all(app, limit);
     return (rows as unknown as { entry: string }[]).map((row) => JSON.parse(row.entry) as AuditEntry);
   }
+
+  /** Summe der KI-Kosten aller Ausführungen und Planungen einer Anwendung. */
+  spentUsd(app: string): number {
+    const row = this.#db
+      .prepare("SELECT coalesce(sum(json_extract(entry, '$.costUsd')), 0) AS spent FROM audit WHERE app = ?")
+      .get(app) as unknown as { spent: number };
+    return row.spent;
+  }
+
+  stats(app?: string): OperationStats[] {
+    const rows =
+      app === undefined
+        ? this.#db.prepare(`${STATS_SELECT} GROUP BY app, operation ORDER BY app, operation`).all()
+        : this.#db.prepare(`${STATS_SELECT} WHERE app = ? GROUP BY app, operation ORDER BY app, operation`).all(app);
+    return rows.map((row) => ({ ...row }) as unknown as OperationStats);
+  }
 }
 
 export function explain(entry: AuditEntry): string {
@@ -70,9 +118,12 @@ export function explain(entry: AuditEntry): string {
     entry.planId
       ? `Plan ${entry.planId} Version ${entry.planVersion}, Modus ${entry.executionMode}, KI-Aufrufe ${entry.aiInvocations}`
       : `Kein Plan, Modus ${entry.executionMode}, KI-Aufrufe ${entry.aiInvocations}`,
+  ];
+  if (entry.dryRun) lines.push('Probelauf: Änderungen geprüft und verworfen');
+  lines.push(
     `Prüfungen: Eingabe ${entry.validation.input}, Policy ${entry.validation.policy}, Invarianten ${entry.validation.invariants}`,
     `Ergebnis: ${entry.result}${detail ? ` (${detail})` : ''}`,
-  ];
+  );
   if (entry.trace.length > 0) lines.push(`Schritte: ${entry.trace.map((step) => `${step.path} ${step.step}`).join(', ')}`);
   if (entry.changes.length === 0) {
     lines.push('Änderungen: keine');

@@ -56,3 +56,27 @@ test('erklärt eine Ausführung aus den gespeicherten Fakten', () => {
   );
   assert.match(explain({ ...entry, planId: null, planVersion: null, result: 'FORBIDDEN', message: 'nein', trace: [], changes: [] }), /Kein Plan[\s\S]*Ergebnis: FORBIDDEN \(nein\)[\s\S]*Änderungen: keine/);
 });
+
+test('ein Probelauf wird in der Erklärung genannt', () => {
+  assert.match(explain({ ...entry, dryRun: true }), /Modus CACHED, KI-Aufrufe 0\nProbelauf: Änderungen geprüft und verworfen\nPrüfungen/);
+  assert.doesNotMatch(explain(entry), /Probelauf/);
+});
+
+test('Kosten und Statistik je Anwendung und Operation', () => {
+  const audit = new AuditLog(openDatabase(':memory:'));
+  const run = (id: string, application: string, operation: string, executionMode: AuditEntry['executionMode'], costUsd: number, durationMs: number): AuditEntry => {
+    const planned = executionMode === 'INTERPRETIVE';
+    return { ...entry, id, application, operation, executionMode, aiInvocations: planned ? 1 : 0, tokensIn: planned ? 100 : 0, tokensOut: planned ? 40 : 0, costUsd, durationMs };
+  };
+  audit.write(run('e1', 'Shop', 'Reserve', 'INTERPRETIVE', 0.25, 30));
+  audit.write(run('e2', 'Shop', 'Reserve', 'CACHED', 0, 5));
+  audit.write(run('e3', 'Shop', 'Cancel', 'INTERPRETIVE', 0.5, 20));
+  audit.write(run('e4', 'Other', 'Reserve', 'INTERPRETIVE', 1, 10));
+  assert.equal(audit.spentUsd('Shop'), 0.75);
+  assert.equal(audit.spentUsd('Leer'), 0);
+  assert.deepEqual(audit.stats('Shop'), [
+    { app: 'Shop', operation: 'Cancel', executions: 1, interpretive: 1, cached: 0, aiInvocations: 1, tokensIn: 100, tokensOut: 40, costUsd: 0.5, durationMs: 20 },
+    { app: 'Shop', operation: 'Reserve', executions: 2, interpretive: 1, cached: 1, aiInvocations: 1, tokensIn: 100, tokensOut: 40, costUsd: 0.25, durationMs: 35 },
+  ]);
+  assert.deepEqual(audit.stats().map((row) => row.app), ['Other', 'Shop', 'Shop']);
+});
