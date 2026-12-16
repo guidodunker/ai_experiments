@@ -89,6 +89,17 @@ export class PlanStore {
     return row && toStoredPlan(row);
   }
 
+  /** Je Operation der aktuelle Plan einer Spezifikationsversion mit Status VALIDATED oder PENDING_APPROVAL. */
+  active(app: string, specVersion: string): StoredPlan[] {
+    const rows = this.#db
+      .prepare(
+        "SELECT * FROM plans WHERE app = ? AND spec_version = ? AND status IN ('VALIDATED', 'PENDING_APPROVAL') ORDER BY operation, version DESC",
+      )
+      .all(app, specVersion) as unknown as PlanRow[];
+    const seen = new Set<string>();
+    return rows.filter((row) => !seen.has(row.operation) && seen.add(row.operation)).map(toStoredPlan);
+  }
+
   get(id: string): StoredPlan | undefined {
     const row = this.#db.prepare('SELECT * FROM plans WHERE id = ?').get(id) as unknown as PlanRow | undefined;
     return row && toStoredPlan(row);

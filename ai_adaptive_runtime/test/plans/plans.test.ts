@@ -54,3 +54,17 @@ test('Plan Store: Versionen, aktueller Plan, Status, Löschen', () => {
   store.deleteAll();
   assert.equal(store.list().length, 0);
 });
+
+test('Plan Store: je Operation der aktuelle aktive Plan einer Version', () => {
+  const store = new PlanStore(openDatabase(':memory:'));
+  const base: NewPlan = {
+    app: 'OrderManagement', operation: 'CreateOrder', specVersion: '1.0', plan: planOf('CreateOrder'),
+    status: 'VALIDATED', dependencies: {}, report: {}, model: 'fake',
+  };
+  store.create(base);
+  const newer = store.create(base);
+  const pending = store.create({ ...base, operation: 'UpdateCustomer', plan: planOf('UpdateCustomer'), status: 'PENDING_APPROVAL' });
+  store.create({ ...base, operation: 'CancelOrder', status: 'INVALIDATED' });
+  store.create({ ...base, specVersion: '2.0' });
+  assert.deepEqual(store.active('OrderManagement', '1.0').map((plan) => plan.id), [newer.id, pending.id]);
+});
