@@ -1,0 +1,6 @@
+Customer:
+  - { id: c1, name: Kim Berger, email: kim@example.org }
+  - { id: c2, name: Ole Hansen, email: ole@example.org }
+Product:
+  - { id: p1, name: Stift, price: 10, stock: 100 }
+  - { id: p2, name: Block, price: 4.99, stock: 20 }

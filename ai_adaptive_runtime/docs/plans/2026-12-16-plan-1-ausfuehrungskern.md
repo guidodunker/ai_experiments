@@ -4270,7 +4270,7 @@ const LIBRARY_SPEC = [
   `    then: { expect: ["Book['b1'].available == false"] }`,
 ].join('\n');
 
-const LEND_BOOK = {
+const LEND_BOOK: Json = {
   operation: 'LendBook',
   steps: [
     { load: { entity: 'Book', id: 'input.bookId', as: 'book' } },
