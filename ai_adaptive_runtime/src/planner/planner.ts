@@ -76,7 +76,7 @@ export class Planner {
   #check(spec: Spec, operation: string, text: string): CheckedAnswer {
     let data: unknown;
     try {
-      data = JSON.parse(stripFence(text));
+      data = JSON.parse(extractJson(text));
     } catch {
       return { errors: ['Antwort ist kein JSON'], scenarios: [] };
     }
@@ -95,7 +95,11 @@ export class Planner {
   }
 }
 
-function stripFence(text: string): string {
-  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
-  return fenced ? fenced[1]! : text;
+// Models without enforced output format wrap the JSON in a code fence or in explanatory prose.
+function extractJson(text: string): string {
+  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/.exec(text);
+  if (fenced) return fenced[1]!;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text;
 }

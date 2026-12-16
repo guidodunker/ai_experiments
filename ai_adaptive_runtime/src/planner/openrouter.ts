@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { AnswerSchema } from '../ir/plan.ts';
 import { LlmUnavailableError, type Llm, type LlmRequest, type LlmResponse } from './llm.ts';
 
 export interface OpenRouterOptions {
@@ -9,8 +8,6 @@ export interface OpenRouterOptions {
   fetch?: typeof globalThis.fetch;
   timeoutMs?: number;
 }
-
-const ANSWER_JSON_SCHEMA = z.toJSONSchema(AnswerSchema, { io: 'input' });
 
 const CompletionSchema = z.object({
   model: z.string().optional(),
@@ -48,7 +45,9 @@ export class OpenRouterLlm implements Llm {
             { role: 'system', content: request.system },
             { role: 'user', content: request.prompt },
           ],
-          response_format: { type: 'json_schema', json_schema: { name: 'planner_answer', strict: false, schema: ANSWER_JSON_SCHEMA } },
+          // No response_format: a step is an object keyed by its capability name, which JSON Schema can only express
+          // with propertyNames, and Anthropic's structured output rejects that (HTTP 400). The prompt, the zod check
+          // of the answer and the correction attempt enforce the format instead.
           usage: { include: true },
         }),
         signal: AbortSignal.timeout(this.#timeoutMs),

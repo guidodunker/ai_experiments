@@ -55,6 +55,14 @@ test('eine Antwort im Code-Fence wird akzeptiert', async () => {
   assert.equal(llm.calls('plan:CreateOrder'), 1);
 });
 
+test('Text vor und nach dem JSON wird ignoriert', async () => {
+  const answer = JSON.stringify(fixtures['plan:CreateOrder']);
+  const llm = new FakeLlm().register(fixtures).queue('plan:CreateOrder', `Hier ist der Plan:\n${answer}\nIch hoffe, das hilft.`);
+  const result = await planner(llm).plan(spec, 'CreateOrder');
+  assert.equal(result.status, 'VALIDATED');
+  assert.equal(llm.calls('plan:CreateOrder'), 1);
+});
+
 test('ein KI-Ausfall wird durchgereicht', async () => {
   const llm = new FakeLlm().register(fixtures).failNext('plan:CreateOrder');
   await assert.rejects(planner(llm).plan(spec, 'CreateOrder'), LlmUnavailableError);

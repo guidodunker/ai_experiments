@@ -238,7 +238,7 @@ Ein Audit-Eintrag enthält die Felder aus §15 (Ausführungs-ID, Anwendung, Spec
 
 ## OpenRouter-Adapter
 
-`fetch` auf `https://openrouter.ai/api/v1/chat/completions` mit `response_format: { type: "json_schema" }`; das Schema wird mit `z.toJSONSchema` aus dem Antwortschema (Plan oder Issue) erzeugt. Tokens und Kosten aus `usage`. Netzwerk- und HTTP-Fehler werden zu `LLM_UNAVAILABLE`. `.env` steht in `.gitignore`.
+`fetch` auf `https://openrouter.ai/api/v1/chat/completions`, ohne `response_format`. Ein Schritt ist ein Objekt mit dem Namen seiner Capability als Schlüssel; JSON Schema drückt das nur mit `propertyNames` aus, und die strukturierte Ausgabe von Anthropic lehnt das mit HTTP 400 ab. Das Format sichern Prompt, Prüfung der Antwort mit zod und Korrekturversuch; Code-Fences und Text um das JSON entfernt der Planer. Tokens und Kosten aus `usage`. Netzwerk- und HTTP-Fehler werden zu `LLM_UNAVAILABLE`. `.env` steht in `.gitignore`.
 
 ## CLI
 

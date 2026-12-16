@@ -8,7 +8,7 @@ const request: LlmRequest = { purpose: 'plan:X', system: 'System', prompt: 'Prom
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-test('OpenRouter: Anfrage mit Antwortschema, Antwort mit Tokens und Kosten', async () => {
+test('OpenRouter: Anfrage ohne Antwortschema, Antwort mit Tokens und Kosten', async () => {
   const sent: { url: string; init: RequestInit | undefined }[] = [];
   const llm = new OpenRouterLlm({
     apiKey: 'sk-test',
@@ -22,16 +22,10 @@ test('OpenRouter: Anfrage mit Antwortschema, Antwort mit Tokens und Kosten', asy
   assert.equal(llm.name, 'openrouter:anthropic/test');
   assert.equal(sent[0]?.url, 'https://openrouter.ai/api/v1/chat/completions');
   assert.equal((sent[0]?.init?.headers as Record<string, string>).authorization, 'Bearer sk-test');
-  const body = JSON.parse(String(sent[0]?.init?.body)) as {
-    model: string;
-    messages: { role: string; content: string }[];
-    response_format: { type: string; json_schema: { schema: unknown } };
-  };
+  const body = JSON.parse(String(sent[0]?.init?.body)) as { model: string; messages: { role: string; content: string }[]; response_format?: unknown };
   assert.equal(body.model, 'anthropic/test');
   assert.deepEqual(body.messages, [{ role: 'system', content: 'System' }, { role: 'user', content: 'Prompt' }]);
-  assert.equal(body.response_format.type, 'json_schema');
-  const schema = JSON.stringify(body.response_format.json_schema.schema);
-  assert.ok(schema.includes('"steps"') && schema.includes('AMBIGUOUS_SPECIFICATION'), schema);
+  assert.equal(body.response_format, undefined);
 });
 
 test('OpenRouter: Netz-, HTTP- und Formatfehler machen das LLM unerreichbar', async () => {
