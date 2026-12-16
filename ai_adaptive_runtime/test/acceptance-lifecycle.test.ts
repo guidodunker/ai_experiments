@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Worker } from 'node:worker_threads';
+import type { Json } from '../src/json.ts';
 import { explain } from '../src/audit/audit.ts';
 import { FakeLlm } from '../src/planner/fake.ts';
 import { Runtime } from '../src/runtime.ts';
@@ -142,4 +144,74 @@ test('load mit replan plant invalidierte Operationen sofort neu', async () => {
   const next = await runtime.execute(APP, 'CalculateOffer', offer(12), customer);
   assert.deepEqual([next.mode, next.planId, totalPrice(next.value)], ['CACHED', replanned[0]?.result.planId, 108]);
   assert.equal(llm.calls('plan:CalculateOffer'), 2);
+});
+
+const WAREHOUSE_SPEC = [
+  'application: Warehouse',
+  'version: "1"',
+  'entities:',
+  '  Product:',
+  '    name: String',
+  '    stock: Integer',
+  'operations:',
+  '  Restock:',
+  '    input:',
+  '      productId: UUID',
+  '      quantity: Integer',
+  '    require:',
+  '      - The product exists.',
+  '    effect:',
+  '      - Increase the stock of the product by the quantity.',
+  'policies:',
+  '  Restock: { roles: [CLERK] }',
+  'scenarios:',
+  '  RestockAddsStock:',
+  '    given:',
+  '      Product: [{ id: w1, name: Palette, stock: 1 }]',
+  '    when: { operation: Restock, as: CLERK, input: { productId: w1, quantity: 5 } }',
+  `    then: { expect: ["Product['w1'].stock == 6"] }`,
+].join('\n');
+
+const RESTOCK: Json = {
+  operation: 'Restock',
+  steps: [
+    { load: { entity: 'Product', id: 'input.productId', as: 'product' } },
+    { assert: { cond: 'product != null', error: 'PRODUCT_NOT_FOUND' } },
+    { update: { entity: 'Product', id: 'product.id', set: { stock: 'product.stock + input.quantity' } } },
+  ],
+};
+
+test('AK-18 mehrere Fachanwendungen laufen isoliert auf derselben Runtime', async () => {
+  const llm = new FakeLlm().register(fixtures).register({ 'plan:Restock': { plan: RESTOCK } });
+  const { runtime } = orderRuntime({ llm });
+  runtime.loadSpec(WAREHOUSE_SPEC);
+  runtime.seed('Warehouse', { Product: [{ id: 'p1', name: 'Palette', stock: 1 }] });
+  const clerk = { id: 'lou', roles: ['CLERK'] };
+
+  assert.equal((await runtime.execute('Warehouse', 'Restock', { productId: 'p1', quantity: 5 }, clerk)).status, 'SUCCESS');
+  assert.equal((await runtime.execute(APP, 'CreateOrder', order('p1', 2), customer)).status, 'SUCCESS');
+  assert.equal((entities(runtime, 'Warehouse').get('Product', 'p1') as { stock: number }).stock, 6);
+  assert.equal(stock(runtime, 'p1'), 98);
+
+  assert.equal((await runtime.execute('Warehouse', 'Restock', { productId: 'p1', quantity: 5 }, customer)).status, 'FORBIDDEN');
+  assert.equal((await runtime.execute(APP, 'Restock', { productId: 'p1', quantity: 5 }, clerk)).status, 'INVALID_INPUT');
+  assert.deepEqual(runtime.specs.applications(), ['OrderManagement', 'Warehouse']);
+  assert.deepEqual(runtime.plans.list('Warehouse').map((plan) => plan.operation), ['Restock']);
+  assert.deepEqual(runtime.audit.stats('Warehouse').map((row) => row.operation), ['Restock', 'seed']);
+});
+
+test('AK-22 parallele Ausführungen verletzen keine Konsistenzbedingungen', async () => {
+  const { runtime, dbPath } = orderRuntime();
+  assert.equal((await runtime.execute(APP, 'CreateOrder', order('p2', 10), customer)).status, 'SUCCESS');
+  const run = (): Promise<string[]> =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./helpers/order-worker.ts', import.meta.url), { workerData: { dbPath, orders: 8 } });
+      worker.once('message', resolve);
+      worker.once('error', reject);
+    });
+  const results = (await Promise.all([run(), run()])).flat();
+  assert.equal(results.filter((result) => result === 'SUCCESS').length, 10);
+  assert.equal(results.filter((result) => result === 'INSUFFICIENT_STOCK').length, 6);
+  assert.equal(stock(runtime, 'p2'), 0);
+  assert.equal(entities(runtime).all('Order').length, 11);
 });
