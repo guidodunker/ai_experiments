@@ -1,0 +1,21 @@
+{
+  "name": "ai-adaptive-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Adaptive KI-Runtime: führt Fachanwendungen direkt aus ihrer Spezifikation aus",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "test:one": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test",
+    "typecheck": "tsc",
+    "akr": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "yaml": "2.6.1",
+    "zod": "4.6.7"
+  }
+}
