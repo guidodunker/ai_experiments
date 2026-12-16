@@ -1,0 +1,149 @@
+application: OrderManagement
+version: "1.0"
+
+entities:
+  Customer:
+    name: String
+    email: String
+  Product:
+    name: String
+    price: Decimal(2)
+    stock: Integer
+  Order:
+    customer: ref Customer
+    positions: OrderPosition[]
+    totalPrice: Decimal(2)
+    status: enum [CREATED, CONFIRMED, CANCELLED]
+  OrderPosition:
+    embedded: true
+    product: ref Product
+    quantity: Integer
+    unitPrice: Decimal(2)
+
+rules:
+  Preisberechnung:
+    appliesTo: [Order, OrderPosition]
+    text: >-
+      Der Stückpreis einer Position ist der aktuelle Produktpreis.
+      Ab 10 Stück einer Position gibt es 5 % Rabatt auf den Stückpreis, kaufmännisch auf 2 Stellen gerundet.
+      Der Gesamtpreis ist die Summe aus Menge mal Stückpreis über alle Positionen.
+
+operations:
+  CreateOrder:
+    input:
+      customerId: UUID
+      positions: [{ productId: UUID, quantity: Integer }]
+    require:
+      - Customer exists.
+      - At least one position exists.
+      - All quantities are positive.
+      - All products exist and have enough stock.
+    effect:
+      - Create an order with one position per input position.
+      - Calculate unit prices and the total price according to rule Preisberechnung.
+      - Reduce the stock of each product by the ordered quantity.
+      - Set order status to CONFIRMED.
+    emits: [OrderConfirmed]
+    returns: "{ orderId, totalPrice }"
+  CancelOrder:
+    input:
+      orderId: UUID
+    require:
+      - Order exists.
+      - Order status is CONFIRMED.
+    effect:
+      - Add the quantity of each position back to the product stock.
+      - Set order status to CANCELLED.
+    emits: [OrderCancelled]
+    returns: "{ orderId, status }"
+  CalculateOffer:
+    input:
+      positions: [{ productId: UUID, quantity: Integer }]
+    require:
+      - At least one position exists.
+      - All quantities are positive.
+      - All products exist.
+    effect:
+      - Calculate unit prices and the total price according to rule Preisberechnung without changing any data.
+    returns: "{ positions: [{ productId, quantity, unitPrice }], totalPrice }"
+  UpdateCustomer:
+    input:
+      customerId: UUID
+      name: String?
+      email: String?
+    require:
+      - Customer exists.
+    effect:
+      - Change name and email of the customer to the given values; fields that are not given stay unchanged.
+    returns: The updated customer.
+
+invariants:
+  stock-nonneg: "all(Product, p => p.stock >= 0)"
+  total-sum: "all(Order, o => o.totalPrice == sum(o.positions, x => x.quantity * x.unitPrice))"
+
+policies:
+  CreateOrder: { roles: [CUSTOMER] }
+  CancelOrder: { roles: [CUSTOMER, ADMIN] }
+  CalculateOffer: { roles: [CUSTOMER] }
+  UpdateCustomer: { roles: [ADMIN] }
+
+scenarios:
+  InsufficientStock:
+    given:
+      Customer: [{ id: c1, name: Kim, email: kim@example.org }]
+      Product: [{ id: p1, name: Stift, price: 10, stock: 3 }]
+    when:
+      operation: CreateOrder
+      as: CUSTOMER
+      input: { customerId: c1, positions: [{ productId: p1, quantity: 5 }] }
+    then: { rejected: true, unchanged: true }
+  OrderWithDiscount:
+    given:
+      Customer: [{ id: c1, name: Kim, email: kim@example.org }]
+      Product:
+        - { id: p1, name: Stift, price: 10, stock: 20 }
+        - { id: p2, name: Block, price: 4.99, stock: 5 }
+    when:
+      operation: CreateOrder
+      as: CUSTOMER
+      input: { customerId: c1, positions: [{ productId: p1, quantity: 10 }, { productId: p2, quantity: 2 }] }
+    then:
+      expect:
+        - "count(Order) == 1"
+        - "Product['p1'].stock == 10"
+        - "Product['p2'].stock == 3"
+        - "all(Order, o => o.status == 'CONFIRMED' and o.totalPrice == 104.98)"
+  CancelRestoresStock:
+    given:
+      Customer: [{ id: c1, name: Kim, email: kim@example.org }]
+      Product: [{ id: p1, name: Stift, price: 10, stock: 2 }]
+      Order: [{ id: o1, customer: c1, positions: [{ product: p1, quantity: 3, unitPrice: 10 }], totalPrice: 30, status: CONFIRMED }]
+    when:
+      operation: CancelOrder
+      as: CUSTOMER
+      input: { orderId: o1 }
+    then:
+      expect:
+        - "Product['p1'].stock == 5"
+        - "Order['o1'].status == 'CANCELLED'"
+  CancelTwice:
+    given:
+      Customer: [{ id: c1, name: Kim, email: kim@example.org }]
+      Product: [{ id: p1, name: Stift, price: 10, stock: 2 }]
+      Order: [{ id: o1, customer: c1, positions: [{ product: p1, quantity: 3, unitPrice: 10 }], totalPrice: 30, status: CANCELLED }]
+    when:
+      operation: CancelOrder
+      as: CUSTOMER
+      input: { orderId: o1 }
+    then: { rejected: true, unchanged: true }
+  OfferWithDiscount:
+    given:
+      Product: [{ id: p1, name: Stift, price: 10, stock: 0 }]
+    when:
+      operation: CalculateOffer
+      as: CUSTOMER
+      input: { positions: [{ productId: p1, quantity: 12 }] }
+    then:
+      unchanged: true
+      expect:
+        - "result.totalPrice == 114"
