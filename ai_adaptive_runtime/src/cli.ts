@@ -1,33 +1,36 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parse } from 'yaml';
+import { z } from 'zod';
 import { explain } from './audit/audit.ts';
 import type { Json } from './json.ts';
-import { FakeLlm } from './planner/fake.ts';
-import type { Llm } from './planner/llm.ts';
+import { llmFromEnv } from './planner/select.ts';
 import { Runtime } from './runtime.ts';
 
 const HELP = `akr – Adaptive KI-Runtime
 
-  akr load <spec.yaml>
+  akr load <spec.yaml> [--replan]
   akr seed <daten.yaml> [--app <name>]
-  akr exec <operation> --as <rolle[,rolle]> [--input <json>] [--user <id>] [--app <name>]
+  akr exec <operation> --as <rolle[,rolle]> [--input <json>] [--user <id>] [--app <name>] [--dry-run]
   akr plans [--app <name>]
   akr plan <plan-id>
   akr approve <plan-id>
+  akr invalidate <plan-id>
+  akr issues [--app <name>] [--all]
   akr audit [<ausführungs-id>] [--app <name>]
+  akr stats [--app <name>]
 
-Umgebung: AKR_DB (Standard data/akr.db), AKR_LLM (fake), AKR_FAKE_FIXTURES (Modul mit export fixtures,
-Standard usecases/order-management/fake.ts)`;
+Umgebung, auch aus .env: AKR_DB (Standard data/akr.db), AKR_LLM (fake oder openrouter, Standard fake),
+OPENROUTER_API_KEY, AKR_MODEL, AKR_FAKE_FIXTURES (Modul mit export fixtures), AKR_COST_LIMITS (JSON, USD je Anwendung)`;
 
-async function createLlm(): Promise<Llm> {
-  const kind = process.env.AKR_LLM ?? 'fake';
-  if (kind !== 'fake') throw new Error(`AKR_LLM=${kind} wird nicht unterstützt`);
-  const modulePath = resolve(process.env.AKR_FAKE_FIXTURES ?? 'usecases/order-management/fake.ts');
-  const module = (await import(pathToFileURL(modulePath).href)) as { fixtures: Record<string, Json> };
-  return new FakeLlm().register(module.fixtures);
+const CostLimitsSchema = z.record(z.string(), z.number().nonnegative());
+
+function costLimits(raw: string | undefined): Record<string, number> {
+  if (!raw?.trim()) return {};
+  const parsed = CostLimitsSchema.safeParse(JSON.parse(raw));
+  if (!parsed.success) throw new Error(`AKR_COST_LIMITS ungültig, erwartet z. B. {"MeineAnwendung": 0.5}:\n${z.prettifyError(parsed.error)}`);
+  return parsed.data;
 }
 
 function required(value: string | undefined, name: string): string {
@@ -39,14 +42,27 @@ export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { app: { type: 'string' }, as: { type: 'string' }, input: { type: 'string' }, user: { type: 'string' } },
+    options: {
+      app: { type: 'string' },
+      as: { type: 'string' },
+      input: { type: 'string' },
+      user: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+      replan: { type: 'boolean' },
+      all: { type: 'boolean' },
+    },
   });
   const [command, target] = positionals;
   if (!command || command === 'help') {
     console.log(HELP);
     return command ? 0 : 1;
   }
-  const runtime = new Runtime({ dbPath: process.env.AKR_DB ?? 'data/akr.db', llm: await createLlm() });
+  if (existsSync('.env')) process.loadEnvFile('.env');
+  const runtime = new Runtime({
+    dbPath: process.env.AKR_DB ?? 'data/akr.db',
+    llm: await llmFromEnv(process.env),
+    costLimits: costLimits(process.env.AKR_COST_LIMITS),
+  });
   try {
     const app = (): string => {
       if (values.app) return values.app;
@@ -56,8 +72,19 @@ export async function main(argv: string[]): Promise<number> {
     };
     switch (command) {
       case 'load': {
-        const { spec } = runtime.loadSpec(readFileSync(required(target, 'Datei'), 'utf8'));
-        console.log(`${spec.application} ${spec.version} aktiv`);
+        const report = runtime.loadSpec(readFileSync(required(target, 'Datei'), 'utf8'));
+        console.log(`${report.spec.application} ${report.spec.version} aktiv`);
+        for (const plan of report.plans) {
+          const outcome = plan.action === 'CARRY' ? `übernommen als ${plan.newPlanId} (${plan.status})` : 'invalidiert';
+          console.log([plan.operation, plan.planId, outcome, plan.reason].join('\t'));
+        }
+        for (const issue of report.closedIssues) console.log(`Issue ${issue} geschlossen`);
+        if (values.replan) {
+          const operations = report.plans.filter((plan) => plan.action === 'INVALIDATE').map((plan) => plan.operation);
+          for (const { operation, result } of await runtime.replan(report.spec.application, operations)) {
+            console.log([operation, 'neu geplant', result.status, result.planId ?? '–'].join('\t'));
+          }
+        }
         return 0;
       }
       case 'seed': {
@@ -70,7 +97,9 @@ export async function main(argv: string[]): Promise<number> {
         const application = app();
         const roles = required(values.as, '--as').split(',').map((role) => role.trim()).filter((role) => role.length > 0);
         const input: unknown = JSON.parse(values.input ?? '{}');
-        const result = await runtime.execute(application, required(target, 'Operation'), input, { id: values.user ?? 'cli', roles });
+        const result = await runtime.execute(application, required(target, 'Operation'), input, { id: values.user ?? 'cli', roles }, {
+          dryRun: values['dry-run'] === true,
+        });
         console.log(JSON.stringify(result, null, 2));
         return result.status === 'SUCCESS' ? 0 : 2;
       }
@@ -90,6 +119,16 @@ export async function main(argv: string[]): Promise<number> {
         console.log(`${runtime.approve(required(target, 'Plan-ID')).id} freigegeben`);
         return 0;
       }
+      case 'invalidate': {
+        console.log(`${runtime.invalidate(required(target, 'Plan-ID')).id} invalidiert`);
+        return 0;
+      }
+      case 'issues': {
+        for (const issue of runtime.issues.list(values.app, values.all ? undefined : 'OPEN')) {
+          console.log([issue.id, issue.app, issue.operation, issue.specVersion, issue.status, issue.type, issue.reason].join('\t'));
+        }
+        return 0;
+      }
       case 'audit': {
         if (target) {
           const entry = runtime.audit.get(target);
@@ -99,6 +138,15 @@ export async function main(argv: string[]): Promise<number> {
         }
         for (const entry of runtime.audit.list(values.app)) {
           console.log([entry.createdAt, entry.id, entry.application, entry.operation, entry.executionMode, entry.result].join('\t'));
+        }
+        return 0;
+      }
+      case 'stats': {
+        console.log(['Anwendung', 'Operation', 'Ausführungen', 'Interpretive', 'Cached', 'KI-Aufrufe', 'Tokens ein', 'Tokens aus', 'Kosten USD', 'Dauer ms'].join('\t'));
+        for (const row of runtime.audit.stats(values.app)) {
+          console.log(
+            [row.app, row.operation, row.executions, row.interpretive, row.cached, row.aiInvocations, row.tokensIn, row.tokensOut, row.costUsd.toFixed(6), row.durationMs].join('\t'),
+          );
         }
         return 0;
       }

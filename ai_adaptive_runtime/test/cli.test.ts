@@ -44,3 +44,34 @@ test('akr: Fehler und Hilfe', () => {
   assert.equal(akr(db).code, 1);
   assert.match(akr(db, 'help').out, /akr exec <operation>/);
 });
+
+test('akr: neue Version mit replan, Probelauf, invalidate, issues und stats', () => {
+  const db = tempDbPath();
+  akr(db, 'load', 'usecases/order-management/spec-v1.yaml');
+  akr(db, 'seed', 'usecases/order-management/seed.yaml');
+  const offer = ['exec', 'CalculateOffer', '--as', 'CUSTOMER', '--input', '{"positions":[{"productId":"p1","quantity":12}]}'];
+  const first = JSON.parse(akr(db, ...offer).out) as { planId: string; value: { totalPrice: number } };
+  assert.equal(first.value.totalPrice, 114);
+
+  const load = akr(db, 'load', 'usecases/order-management/spec-v2.yaml', '--replan');
+  assert.equal(load.code, 0, load.err);
+  assert.match(load.out, /^OrderManagement 2\.0 aktiv$/m);
+  assert.match(load.out, new RegExp(`^CalculateOffer\\t${first.planId}\\tinvalidiert\\tgeändert: rule:Preisberechnung$`, 'm'));
+  const replanned = /^CalculateOffer\tneu geplant\tPLANNED\t(plan-[0-9a-f]{8})$/m.exec(load.out);
+  assert.ok(replanned, load.out);
+  const planId = replanned[1]!;
+
+  const second = JSON.parse(akr(db, ...offer).out) as { mode: string; planId: string; value: { totalPrice: number } };
+  assert.deepEqual([second.mode, second.planId, second.value.totalPrice], ['CACHED', planId, 108]);
+
+  const dry = akr(db, 'exec', 'CreateOrder', '--as', 'CUSTOMER', '--dry-run', '--input', '{"customerId":"c1","positions":[{"productId":"p1","quantity":2}]}');
+  const dryResult = JSON.parse(dry.out) as { status: string; dryRun: boolean; changes: unknown[] };
+  assert.deepEqual([dry.code, dryResult.status, dryResult.dryRun, dryResult.changes.length], [0, 'SUCCESS', true, 2]);
+
+  assert.deepEqual(akr(db, 'invalidate', planId), { code: 0, out: `${planId} invalidiert\n`, err: '' });
+  assert.match(akr(db, 'plans').out, new RegExp(`^${planId}\\tOrderManagement\\tCalculateOffer\\tv2\\t2\\.0\\tINVALIDATED$`, 'm'));
+  assert.equal(akr(db, 'issues').out, '');
+  const stats = akr(db, 'stats').out;
+  assert.match(stats, /^Anwendung\tOperation\tAusführungen\tInterpretive\tCached\tKI-Aufrufe/);
+  assert.match(stats, /^OrderManagement\tCalculateOffer\t3\t2\t1\t2\t/m);
+});
