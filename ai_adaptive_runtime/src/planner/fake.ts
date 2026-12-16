@@ -40,11 +40,16 @@ export class FakeLlm implements Llm {
       throw new LlmUnavailableError(`Fake-LLM: simulierter Ausfall für ${request.purpose}`);
     }
     const queued = this.#queued.get(request.purpose);
-    const answer = queued && queued.length > 0 ? queued.shift() : this.#fixtures.get(request.purpose);
+    const answer = queued && queued.length > 0 ? queued.shift() : this.#fixture(request);
     if (answer === undefined) throw new Error(`Fake-LLM: keine Antwort für ${request.purpose}`);
     const text = typeof answer === 'string' ? answer : JSON.stringify(answer);
     const tokensIn = Math.ceil((request.system.length + request.prompt.length) / 4);
     const tokensOut = Math.ceil(text.length / 4);
     return { text, usage: { model: this.name, tokensIn, tokensOut, costUsd: (tokensIn * 3 + tokensOut * 15) / 1_000_000 } };
+  }
+
+  #fixture(request: LlmRequest): Json | undefined {
+    const specific = request.variant === undefined ? undefined : this.#fixtures.get(`${request.purpose}@${request.variant}`);
+    return specific ?? this.#fixtures.get(request.purpose);
   }
 }

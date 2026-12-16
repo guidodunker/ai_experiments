@@ -55,5 +55,5 @@ export function buildPlanningRequest(spec: Spec, operationName: string, registry
       `## Korrektur\nDie vorherige Antwort wurde abgelehnt.\n\nVorherige Antwort:\n${correction.previous}\n\nFehler:\n- ${correction.errors.join('\n- ')}`,
     );
   }
-  return { purpose: `plan:${operationName}`, system: SYSTEM, prompt: sections.join('\n\n') };
+  return { purpose: `plan:${operationName}`, variant: spec.version, system: SYSTEM, prompt: sections.join('\n\n') };
 }

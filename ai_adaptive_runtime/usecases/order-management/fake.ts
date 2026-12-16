@@ -120,4 +120,6 @@ export const fixtures: Record<string, Json> = {
   'plan:CancelOrder': { plan: cancelOrderPlan },
   'plan:CalculateOffer': { plan: calculateOfferPlan() },
   'plan:UpdateCustomer': { plan: updateCustomerPlan },
+  'plan:CreateOrder@2.0': { plan: createOrderPlan({ discount: '0.9' }) },
+  'plan:CalculateOffer@2.0': { plan: calculateOfferPlan('0.9') },
 };

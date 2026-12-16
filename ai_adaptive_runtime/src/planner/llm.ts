@@ -1,6 +1,8 @@
 export interface LlmRequest {
   /** Zweck des Aufrufs, z. B. `plan:<Operation>`; das Fake-LLM wählt seine Antwort danach. */
   purpose: string;
+  /** Spezifikationsversion; das Fake-LLM bevorzugt Antworten unter `<purpose>@<variant>`. */
+  variant?: string;
   system: string;
   prompt: string;
 }

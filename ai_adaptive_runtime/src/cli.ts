@@ -56,7 +56,7 @@ export async function main(argv: string[]): Promise<number> {
     };
     switch (command) {
       case 'load': {
-        const spec = runtime.loadSpec(readFileSync(required(target, 'Datei'), 'utf8'));
+        const { spec } = runtime.loadSpec(readFileSync(required(target, 'Datei'), 'utf8'));
         console.log(`${spec.application} ${spec.version} aktiv`);
         return 0;
       }

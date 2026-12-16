@@ -104,3 +104,10 @@ test('eine ungültige Issue führt zum Korrekturversuch', async () => {
 test('der Prompt erlaubt eine Issue statt eines Plans', () => {
   assert.match(buildPlanningRequest(spec, 'CalculateOffer', builtinCapabilities()).system, /\{"issue": \{"type": "AMBIGUOUS_SPECIFICATION"/);
 });
+
+test('FakeLlm bevorzugt Antworten für die Spezifikationsversion', async () => {
+  const llm = new FakeLlm().register({ 'plan:X': 'allgemein', 'plan:X@2.0': 'für 2.0' });
+  assert.equal((await llm.complete({ purpose: 'plan:X', variant: '2.0', system: '', prompt: '' })).text, 'für 2.0');
+  assert.equal((await llm.complete({ purpose: 'plan:X', variant: '1.0', system: '', prompt: '' })).text, 'allgemein');
+  assert.equal(buildPlanningRequest(spec, 'CreateOrder', builtinCapabilities()).variant, '1.0');
+});
