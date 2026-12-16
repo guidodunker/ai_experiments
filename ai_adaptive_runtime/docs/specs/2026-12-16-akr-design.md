@@ -79,11 +79,11 @@ scenarios:
     then: { rejected: true, unchanged: true }
 ```
 
-Szenarien mit Erfolg prüfen das Ergebnis über Ausdrücke: `then: { expect: ["Product[p1].stock == 0", "count(Order) == 1"] }`. Szenarien sind formal, damit keine KI über die Korrektheit eines Plans urteilt (§12).
+Szenarien mit Erfolg prüfen das Ergebnis über Ausdrücke: `then: { expect: ["Product['p1'].stock == 0", "count(Order) == 1"] }`; das Ergebnis der Operation steht dort unter `result`. Szenarien sind formal, damit keine KI über die Korrektheit eines Plans urteilt (§12).
 
 Element-IDs: `entity:<Name>`, `rule:<Name>`, `operation:<Name>`, `invariant:<Name>`, `policy:<Name>`, `scenario:<Name>`. Der Hash eines Elements ist SHA-256 über seine kanonisch serialisierte Definition.
 
-Typen: `String`, `Integer`, `Decimal(n)`, `Boolean`, `UUID`, `enum [...]`, `ref <Entität>`, `<Entität>[]` für eingebettete Listen. `Decimal(n)` wird beim Schreiben auf n Nachkommastellen gerundet; Gleichheitsvergleiche sind damit exakt.
+Typen: `String`, `Integer`, `Decimal(n)`, `Boolean`, `UUID` (nichtleere ID-Zeichenkette), `enum [...]`, `ref <Entität>`, `<Entität>[]` für eingebettete Listen, Suffix `?` für optionale Felder. `Decimal(n)` wird beim Schreiben auf n Nachkommastellen gerundet; `==` vergleicht Zahlen mit einer Toleranz von 1e-9.
 
 ## Ausdruckssprache
 
@@ -252,7 +252,7 @@ Ein Audit-Eintrag enthält die Felder aus §15 (Ausführungs-ID, Anwendung, Spec
 ## Anwendungsfall `order-management`
 
 - `spec-v1.yaml`: Entitäten `Customer`, `Product`, `Order`, `OrderPosition`; Regel `Preisberechnung`; Operationen `CreateOrder`, `CancelOrder` (gibt den Bestand zurück, setzt `CANCELLED`), `CalculateOffer` (berechnet den Preis ohne Schreibzugriff), `UpdateCustomer`; Invarianten, Policies, Szenarien.
-- `spec-v2.yaml`: nur `Preisberechnung` geändert (anderer Rabatt). Erwartet: `CreateOrder` und `CalculateOffer` werden `INVALIDATED`, `CancelOrder` und `UpdateCustomer` bleiben gültig (§9.1).
+- `spec-v2.yaml`: nur `Preisberechnung` geändert (anderer Rabatt). Erwartet: `CreateOrder` und `CalculateOffer` werden `INVALIDATED` (§9.1), `CancelOrder` ebenfalls, weil es `Order` schreibt und die Regel `appliesTo: [Order, OrderPosition]` trägt (konservativ); `UpdateCustomer` bleibt gültig.
 - `seed.yaml`: Kunden und Produkte.
 - `fake.ts`: Fake-Antworten je Operation und Spec-Version.
 
@@ -277,5 +277,5 @@ Ein Audit-Eintrag enthält die Felder aus §15 (Ausführungs-ID, Anwendung, Spec
 
 ## Umsetzung
 
-- Plan 1, Ausführungskern: Spec-Loader, Ausdruckssprache, IR mit Strukturprüfung, Zustand, Interpreter mit Invarianten und Policies, Planer mit `FakeLlm` und Korrekturversuch, Plan-Cache, Audit, CLI-Grundbefehle.
-- Plan 2, Lebenszyklus: Szenarioprüfung und Freigabe, Versionierung und Invalidierung, Issues, Kostenlimit und Statistik, OpenRouter-Adapter, Demo, restliche Akzeptanztests.
+- Plan 1, Ausführungskern: Spec-Loader, Ausdruckssprache, IR mit Strukturprüfung, Zustand, Interpreter mit Invarianten und Policies, Szenarioprüfung und Freigabe, Planer mit `FakeLlm` und Korrekturversuch, Plan-Cache, Audit, CLI-Grundbefehle.
+- Plan 2, Lebenszyklus: Versionierung und Invalidierung, Issues, Kostenlimit und Statistik, `dryRun`, `invalidate`, OpenRouter-Adapter mit `.env.example`, Demo, restliche Akzeptanztests.
