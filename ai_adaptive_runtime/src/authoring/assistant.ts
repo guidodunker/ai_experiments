@@ -17,7 +17,7 @@ export interface AssistantReply {
   usage: LlmUsage[];
 }
 
-type Parsed = { ok: true; message: string; spec: string | null } | { ok: false; error: string };
+type Parsed = { ok: true; message: string; spec: string | null } | { ok: false; json: boolean; error: string };
 
 export class SpecAssistant {
   readonly #llm: Llm;
@@ -36,6 +36,9 @@ export class SpecAssistant {
       const response = await this.#llm.complete(buildChatRequest(messages, source, current, correction));
       usage.push(response.usage);
       const answer = parseAnswer(response.text);
+      // Models tend to ask clarifying questions in plain prose despite the JSON instruction; asking again would only
+      // double cost and latency. In the correction round prose stays a failure, so an earlier invalid proposal survives.
+      if (!answer.ok && !answer.json && correction === undefined) return { message: response.text.trim(), proposal: null, usage };
       if (!answer.ok) {
         correction = { previous: response.text, errors: [answer.error] };
         continue;
@@ -57,8 +60,8 @@ function parseAnswer(text: string): Parsed {
   try {
     data = JSON.parse(extractJson(text));
   } catch {
-    return { ok: false, error: 'Antwort ist kein JSON' };
+    return { ok: false, json: false, error: 'Antwort ist kein JSON' };
   }
   const parsed = AnswerSchema.safeParse(data);
-  return parsed.success ? { ok: true, message: parsed.data.message, spec: parsed.data.spec } : { ok: false, error: z.prettifyError(parsed.error) };
+  return parsed.success ? { ok: true, message: parsed.data.message, spec: parsed.data.spec } : { ok: false, json: true, error: z.prettifyError(parsed.error) };
 }

@@ -45,10 +45,25 @@ test('bleibt der Vorschlag ungültig, kommt er mit den Fehlern', async () => {
 });
 
 test('zwei unbrauchbare Antworten ergeben eine Meldung ohne Vorschlag', async () => {
-  const llm = new FakeLlm().queue('chat', 'kein json', { message: '', spec: null });
+  const llm = new FakeLlm().queue('chat', { message: '', spec: null }, 'kein json');
   const reply = await new SpecAssistant(llm).reply(ask('Hallo'), SPEC_V1);
   assert.equal(reply.proposal, null);
   assert.match(reply.message, /^Die Antwort der KI war nicht verwertbar: /);
+  assert.equal(reply.usage.length, 2);
+});
+
+test('freier Text statt JSON gilt als Nachricht ohne Vorschlag, ohne Korrekturversuch', async () => {
+  const question = 'Bevor ich das umsetze: Soll auch ADMIN zurückgeben dürfen? Etwa { roles: [CUSTOMER, ADMIN] }?';
+  const llm = new FakeLlm().queue('chat', question);
+  const reply = await new SpecAssistant(llm).reply(ask('Füge eine Rückgabe hinzu'), SPEC_V1);
+  assert.deepEqual([reply.message, reply.proposal, reply.usage.length], [question, null, 1]);
+});
+
+test('der Prompt verlangt JSON auch für Rückfragen und erlaubt neue Enum-Werte', async () => {
+  const llm = new FakeLlm().queue('chat', { message: 'ok', spec: null });
+  await new SpecAssistant(llm).reply(ask('Hallo'), SPEC_V1);
+  assert.match(llm.requests[0]!.system, /Auch Rückfragen und Erklärungen stehen in diesem JSON/);
+  assert.match(llm.requests[0]!.system, /einem enum neue Werte anzuhängen ist erlaubt/);
 });
 
 test('der Prompt enthält Format, aktuelle Spec, Prüfergebnis, Verlauf und die neue Nachricht', async () => {
