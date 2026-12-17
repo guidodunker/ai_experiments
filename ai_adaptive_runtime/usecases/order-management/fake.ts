@@ -122,4 +122,5 @@ export const fixtures: Record<string, Json> = {
   'plan:UpdateCustomer': { plan: updateCustomerPlan },
   'plan:CreateOrder@2.0': { plan: createOrderPlan({ discount: '0.9' }) },
   'plan:CalculateOffer@2.0': { plan: calculateOfferPlan('0.9') },
+  chat: { message: 'Fake-LLM: Ich ändere nichts.', spec: null },
 };

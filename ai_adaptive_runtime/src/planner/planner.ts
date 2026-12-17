@@ -6,6 +6,7 @@ import { computeDependencies } from '../plans/dependencies.ts';
 import type { Spec } from '../spec/types.ts';
 import { runScenarios, type ScenarioReport } from '../validation/scenarios.ts';
 import { validateStructure, type StructureResult } from '../validation/structure.ts';
+import { extractJson } from './answer.ts';
 import type { Llm, LlmUsage } from './llm.ts';
 import { buildPlanningRequest, type Correction } from './prompt.ts';
 
@@ -95,11 +96,3 @@ export class Planner {
   }
 }
 
-// Models without enforced output format wrap the JSON in a code fence or in explanatory prose.
-function extractJson(text: string): string {
-  const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/.exec(text);
-  if (fenced) return fenced[1]!;
-  const start = text.indexOf('{');
-  const end = text.lastIndexOf('}');
-  return start >= 0 && end > start ? text.slice(start, end + 1) : text;
-}
