@@ -44,6 +44,18 @@ npm run akr -- stats
 
 `AKR_DB` setzt die Datenbankdatei (Standard `data/akr.db`), `AKR_COST_LIMITS` das Kostenlimit je Anwendung in USD als JSON, z. B. `{"OrderManagement": 0.5}`. Ist es erreicht, plant die Runtime nicht mehr; gespeicherte Pläne laufen weiter.
 
+## Spec-Editor (API)
+
+```bash
+npm run web:api
+```
+
+Startet die API des Spec-Editors auf `http://127.0.0.1:4800` (`AKR_WEB_PORT`). Sie prüft Spezifikationen, ändert sie im Dialog mit der KI, testet Operationen in einer Sandbox, lädt und speichert Dateien unter `AKR_SPEC_DIR` (Standard `usecases`) und aktiviert Versionen in der Runtime-Datenbank (`AKR_DB`). Der Chat nutzt `AKR_CHAT_MODEL`, sonst `AKR_MODEL`. Endpunkte: Design [docs/specs/2026-12-17-akr-spec-editor-design.md](docs/specs/2026-12-17-akr-spec-editor-design.md). Das Frontend folgt mit Plan 4.
+
+```bash
+curl -s -X POST http://127.0.0.1:4800/api/check -H "content-type: application/json" -d '{"source":"application: Shop"}'
+```
+
 ## Aufbau
 
 | Verzeichnis | Inhalt |
@@ -56,6 +68,7 @@ npm run akr -- stats
 | `src/planner/` | Planer, Prompt, Fake-LLM, OpenRouter |
 | `src/plans/` | Plan Store, Abhängigkeiten, Migration, Specification Issues |
 | `src/audit/`, `src/runtime.ts`, `src/cli.ts` | Audit und Statistik, Orchestrierung, Kommandozeile |
+| `src/authoring/`, `src/server/` | Spec-Editor: Prüfung, Dateien, Assistent, Sandbox, Aktivierung, HTTP-API |
 | `usecases/order-management/` | Referenzfall Bestellverwaltung in zwei Versionen, Demo |
 | `test/acceptance.test.ts`, `test/acceptance-lifecycle.test.ts` | Akzeptanztests AK-01 bis AK-22 |
 

@@ -9,7 +9,8 @@
     "test:one": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test",
     "typecheck": "tsc",
     "akr": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/cli.ts",
-    "demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning usecases/order-management/demo.ts"
+    "demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning usecases/order-management/demo.ts",
+    "web:api": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

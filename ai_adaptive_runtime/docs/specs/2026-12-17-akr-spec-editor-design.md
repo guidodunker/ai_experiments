@@ -52,7 +52,7 @@ AK-02 gilt weiter: `src/authoring/` und `src/server/` enthalten kein Wissen übe
 | `GET /api/runtime/specs` | Versionen aus `spec_versions` je Anwendung, aktive gekennzeichnet |
 | `GET /api/runtime/specs/source?app=…&version=…` | YAML einer gespeicherten Version |
 | `POST /api/check` | `{ source }`; Ergebnis von `parseSpec`: gültig oder Fehler (YAML-Fehler mit Zeile), Operationen, Hashes je Element |
-| `POST /api/chat` | `{ messages, source, check }`; Antwort der KI mit optionalem Vorschlag |
+| `POST /api/chat` | `{ messages, source }`; Antwort der KI mit optionalem Vorschlag; das Prüfergebnis von `source` ermittelt der Server selbst |
 | `POST /api/sandbox/test` | `{ source, operation }`; Planung mit Szenarioprüfung |
 | `POST /api/activation/preview` | `{ source }`; Wirkung einer Aktivierung, schreibt nichts |
 | `POST /api/activation` | `{ source }`; `Runtime.loadSpec`, Antwort ist der `LoadReport` |
@@ -61,7 +61,7 @@ Fehler kommen als `{ error }` mit passendem HTTP-Status (400 ungültige Anfrage,
 
 ## Chat-Assistent
 
-Der Server ist zustandslos; den Chatverlauf hält das Frontend und schickt ihn mit, zusammen mit dem aktuellen Text des Editors (auch einem fehlerhaften Entwurf) und dessen Prüfergebnis.
+Der Server ist zustandslos; den Chatverlauf hält das Frontend und schickt ihn mit, zusammen mit dem aktuellen Text des Editors (auch einem fehlerhaften Entwurf). Das Prüfergebnis dieses Texts ermittelt der Server selbst und gibt es der KI mit.
 
 System-Prompt:
 
