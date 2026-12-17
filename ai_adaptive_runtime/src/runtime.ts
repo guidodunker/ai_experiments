@@ -186,7 +186,8 @@ export class Runtime {
     };
     const outcome = executePlan(this.db, spec, stored.plan, pre.input, this.registry, entry.id, { dryRun, guard });
     if (outcome.status === 'INVARIANT_VIOLATED') this.plans.setStatus(stored.id, 'INVALIDATED');
-    entry.validation.invariants = outcome.status === 'SUCCESS' ? 'PASSED' : outcome.status === 'INVARIANT_VIOLATED' ? 'FAILED' : 'SKIPPED';
+    entry.validation.invariants =
+      outcome.status === 'SUCCESS' && !outcome.readOnly ? 'PASSED' : outcome.status === 'INVARIANT_VIOLATED' ? 'FAILED' : 'SKIPPED';
     entry.trace = outcome.trace;
     entry.changes = outcome.changes;
     return finish(outcome.status, {

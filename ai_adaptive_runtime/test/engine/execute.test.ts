@@ -8,6 +8,7 @@ import { parseSpec } from '../../src/spec/load.ts';
 import { openDatabase } from '../../src/state/db.ts';
 import { EntityStore } from '../../src/state/entities.ts';
 import type { Actor } from '../../src/validation/runtime-checks.ts';
+import { tempDbPath } from '../helpers/runtime.ts';
 import { planOf, SPEC_V1 } from '../helpers/spec.ts';
 
 const customer: Actor = { id: 'kim', roles: ['CUSTOMER'] };
@@ -116,6 +117,36 @@ test('CalculateOffer rechnet ohne Datenänderung', () => {
   assert.equal((outcome.value as { totalPrice: number }).totalPrice, 118.99);
   assert.deepEqual(outcome.changes, []);
   assert.equal(ctx.entities.snapshot(), before);
+});
+
+test('lesende Pläne prüfen keine Invarianten, weil sie nichts ändern', () => {
+  const ctx = setup();
+  ctx.db.exec(`UPDATE entities SET data = json_set(data, '$.stock', -1) WHERE type = 'Product' AND id = 'p2'`);
+  const offer = exec(ctx, 'CalculateOffer', { positions: [{ productId: 'p1', quantity: 1 }] });
+  assert.deepEqual([offer.status, offer.readOnly], ['SUCCESS', true], describeOutcome(offer));
+  const order = exec(ctx, 'CreateOrder', { customerId: 'c1', positions: [{ productId: 'p1', quantity: 1 }] });
+  assert.deepEqual([order.status, order.readOnly, order.violated], ['INVARIANT_VIOLATED', false, ['stock-nonneg']]);
+});
+
+test('lesende Pläne laufen ohne Schreibsperre', () => {
+  const path = tempDbPath();
+  const spec = parseSpec(SPEC_V1);
+  const db = openDatabase(path);
+  new EntityStore(db, spec.application, spec).create('Product', 'p1', { name: 'Stift', price: 10, stock: 20 });
+  const writer = openDatabase(path);
+  writer.exec('PRAGMA busy_timeout = 0');
+  db.exec('PRAGMA busy_timeout = 0');
+  writer.exec('BEGIN IMMEDIATE');
+  try {
+    const ctx = { spec, db, entities: new EntityStore(db, spec.application, spec), registry: builtinCapabilities() };
+    const offer = exec(ctx, 'CalculateOffer', { positions: [{ productId: 'p1', quantity: 1 }] });
+    assert.equal(offer.status, 'SUCCESS', describeOutcome(offer));
+    assert.throws(() => exec(ctx, 'CreateOrder', { customerId: 'c1', positions: [] }), /database is locked/);
+  } finally {
+    writer.exec('ROLLBACK');
+    writer.close();
+    db.close();
+  }
 });
 
 test('ein Probelauf prüft alles und verwirft die Änderungen', () => {

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import type { CapabilityRegistry } from '../capabilities/registry.ts';
+import type { Step } from '../capabilities/types.ts';
 import { Rejection } from '../errors.ts';
 import type { Plan } from '../ir/plan.ts';
 import type { Json } from '../json.ts';
@@ -18,6 +19,8 @@ export interface Outcome {
   error?: string;
   message?: string;
   violated?: string[];
+  /** Der Plan hat keinen Schritt mit Nebenwirkung; er lief ohne Schreibsperre und ohne Invariantenprüfung. */
+  readOnly: boolean;
   trace: TraceEntry[];
   /** Nur bei SUCCESS gefüllt; beim Probelauf die geprüften und verworfenen Änderungen. */
   changes: Change[];
@@ -37,7 +40,10 @@ export interface PlanRunOptions {
 }
 
 export function precheck(spec: Spec, operationName: string, input: unknown, actor: Actor): Precheck {
-  const fail = (status: OutcomeStatus, message: string): Precheck => ({ ok: false, outcome: { status, message, trace: [], changes: [], events: [] } });
+  const fail = (status: OutcomeStatus, message: string): Precheck => ({
+    ok: false,
+    outcome: { status, message, readOnly: false, trace: [], changes: [], events: [] },
+  });
   const operation = spec.operations[operationName];
   if (!operation) return fail('INVALID_INPUT', `Operation ${operationName} ist in ${spec.application} ${spec.version} nicht definiert`);
   const parsed = inputSchema(operation).safeParse(input);
@@ -59,14 +65,17 @@ export function executePlan(
 ): Outcome {
   const entities = new EntityStore(db, spec.application, spec);
   const interpreter = new Interpreter(registry, entities);
+  const readOnly = !hasSideEffects(plan.steps, registry);
   const outcome = (status: OutcomeStatus, details: Partial<Outcome> = {}): Outcome => ({
     status,
+    readOnly,
     trace: interpreter.trace,
     changes: status === 'SUCCESS' ? entities.changes : [],
     events: status === 'SUCCESS' ? interpreter.events : [],
     ...details,
   });
-  db.exec('BEGIN IMMEDIATE');
+  // A deferred transaction gives a read-only plan a consistent snapshot (WAL) without blocking writers or other readers.
+  db.exec(readOnly ? 'BEGIN' : 'BEGIN IMMEDIATE');
   try {
     const blocked = options.guard?.();
     if (blocked !== undefined) {
@@ -74,6 +83,11 @@ export function executePlan(
       return outcome('EXECUTION_ERROR', { message: blocked });
     }
     const value = interpreter.run(plan, input);
+    if (readOnly) {
+      if (entities.changes.length > 0 || interpreter.events.length > 0) throw new Error('Plan ohne Nebenwirkung hat Daten geändert');
+      db.exec('COMMIT');
+      return outcome('SUCCESS', { value });
+    }
     const violated = violatedInvariants(spec, entities);
     if (violated.length > 0) {
       db.exec('ROLLBACK');
@@ -93,6 +107,19 @@ export function executePlan(
     if (error instanceof Rejection) return outcome('REJECTED', { error: error.code });
     return outcome('EXECUTION_ERROR', { message: (error as Error).message });
   }
+}
+
+function hasSideEffects(steps: Step[], registry: CapabilityRegistry): boolean {
+  return steps.some((step) => {
+    const name = Object.keys(step)[0];
+    const capability = name === undefined ? undefined : registry.get(name);
+    if (!capability) return true;
+    if (capability.sideEffects) return true;
+    const parsed = capability.args.safeParse(step[name!]);
+    if (!parsed.success) return true;
+    const nested = capability.analyze(parsed.data).nested;
+    return nested !== undefined && hasSideEffects(nested.steps, registry);
+  });
 }
 
 export function describeOutcome(outcome: Outcome): string {
