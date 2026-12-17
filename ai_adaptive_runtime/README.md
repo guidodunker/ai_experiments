@@ -44,13 +44,24 @@ npm run akr -- stats
 
 `AKR_DB` setzt die Datenbankdatei (Standard `data/akr.db`), `AKR_COST_LIMITS` das Kostenlimit je Anwendung in USD als JSON, z. B. `{"OrderManagement": 0.5}`. Ist es erreicht, plant die Runtime nicht mehr; gespeicherte Pläne laufen weiter.
 
-## Spec-Editor (API)
+## Spec-Editor
+
+```bash
+npm --prefix web install
+npm run web
+```
+
+Öffnet den Editor unter `http://localhost:5173`: links der Chat mit der KI, rechts oben die Spezifikation, rechts unten Prüfung und Sandbox-Tests je Operation. Vorschläge der KI erscheinen als Diff und werden erst mit „Übernehmen“ zur aktuellen Fassung. „Testen“ lässt die KI eine Operation planen und prüft den Plan gegen die Szenarien, ohne die Runtime-Datenbank zu berühren; jeder Test ist ein KI-Aufruf. Gespeichert wird als Datei, „In Runtime aktivieren …“ lädt eine gespeicherte, gültige Fassung als neue Version nach einer Vorschau.
+
+`npm run web:build` baut das Frontend nach `web/dist`; danach liefert `npm run web:api` Editor und API zusammen unter `http://127.0.0.1:4800` aus.
+
+### API
 
 ```bash
 npm run web:api
 ```
 
-Startet die API des Spec-Editors auf `http://127.0.0.1:4800` (`AKR_WEB_PORT`). Sie prüft Spezifikationen, ändert sie im Dialog mit der KI, testet Operationen in einer Sandbox, lädt und speichert Dateien unter `AKR_SPEC_DIR` (Standard `usecases`) und aktiviert Versionen in der Runtime-Datenbank (`AKR_DB`). Der Chat nutzt `AKR_CHAT_MODEL`, sonst `AKR_MODEL`. Endpunkte: Design [docs/specs/2026-12-17-akr-spec-editor-design.md](docs/specs/2026-12-17-akr-spec-editor-design.md). Das Frontend folgt mit Plan 4.
+Startet nur die API auf `http://127.0.0.1:4800` (`AKR_WEB_PORT`). Sie prüft Spezifikationen, ändert sie im Dialog mit der KI, testet Operationen in einer Sandbox, lädt und speichert Dateien unter `AKR_SPEC_DIR` (Standard `usecases`) und aktiviert Versionen in der Runtime-Datenbank (`AKR_DB`). Der Chat nutzt `AKR_CHAT_MODEL`, sonst `AKR_MODEL`. Endpunkte: Design [docs/specs/2026-12-17-akr-spec-editor-design.md](docs/specs/2026-12-17-akr-spec-editor-design.md). Das Frontend folgt mit Plan 4.
 
 ```bash
 curl -s -X POST http://127.0.0.1:4800/api/check -H "content-type: application/json" -d '{"source":"application: Shop"}'

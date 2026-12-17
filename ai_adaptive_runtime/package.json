@@ -7,10 +7,12 @@
   "scripts": {
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"test/**/*.test.ts\"",
     "test:one": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p web",
     "akr": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/cli.ts",
     "demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning usecases/order-management/demo.ts",
-    "web:api": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts"
+    "web:api": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts",
+    "web": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/web-dev.ts",
+    "web:build": "npm --prefix web run build"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
