@@ -90,6 +90,7 @@ Typen: `String`, `Integer`, `Decimal(n)`, `Boolean`, `UUID` (nichtleere ID-Zeich
 - Literale (Zahl, Zeichenkette, `true`, `false`, `null`), Listen `[a, b]`, Objekte `{ feld: ausdruck }`, Bezeichner, Feldzugriff `a.b`, Zugriff per ID `Product[id]`.
 - Operatoren `+ - * /`, `== != < <= > >=`, `and`, `or`, `not`, `if c then a else b`.
 - Funktionen `sum`, `count`, `all`, `any` mit Lambda `x => …` als zweitem Argument; erstes Argument ist eine Liste oder ein Entitätsname (alle Entitäten dieses Typs der Anwendung). `round(x, n)`.
+- Zeichenketten: `lower`, `upper`, `trim`, `length` mit einem Argument, `contains`, `startsWith`, `endsWith` mit zwei. Alle Argumente müssen Zeichenketten sein; `null` ist ein Fehler.
 - Keine weiteren Funktionen, kein Zugriff auf JavaScript.
 
 Der Parser liefert neben dem Syntaxbaum die referenzierten Entitäten und Felder.
