@@ -16,7 +16,7 @@ npm run typecheck
 
 ## KI
 
-`AKR_LLM` wählt das Modell. `fake` (Standard) antwortet mit den Plänen aus `usecases/order-management/fake.ts` oder dem Modul in `AKR_FAKE_FIXTURES`. `openrouter` ruft OpenRouter auf: `.env.example` nach `.env` kopieren und `OPENROUTER_API_KEY` eintragen; `AKR_MODEL` wählt das Modell (Standard `~anthropic/claude-sonnet-latest`). CLI und Demo lesen `.env` selbst.
+`AKR_LLM` wählt das Modell. `fake` (Standard) antwortet mit den Plänen aus `usecases/order-management/fake.ts` oder dem Modul in `AKR_FAKE_FIXTURES`. `openrouter` ruft OpenRouter auf: `.env.example` nach `.env` kopieren und `OPENROUTER_API_KEY` eintragen; `AKR_MODEL` wählt das Modell (Standard `~anthropic/claude-sonnet-latest`). `claude-code` ruft die Claude-Code-CLI (`claude -p`) ohne Werkzeuge auf und nutzt das dort angemeldete Konto, bei einem Abo also dessen Kontingent; `AKR_MODEL` ist dann ein Modellname der CLI (Standard `sonnet`, z. B. `opus`), `AKR_CLAUDE_BIN` der Pfad zur CLI, falls sie nicht gefunden wird. Die angezeigten Kosten sind der Listenpreis, den die CLI meldet, nicht der abgerechnete Betrag. CLI und Demo lesen `.env` selbst.
 
 ## Demo
 

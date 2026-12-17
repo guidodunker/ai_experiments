@@ -21,8 +21,8 @@ const HELP = `akr – Adaptive KI-Runtime
   akr audit [<ausführungs-id>] [--app <name>]
   akr stats [--app <name>]
 
-Umgebung, auch aus .env: AKR_DB (Standard data/akr.db), AKR_LLM (fake oder openrouter, Standard fake),
-OPENROUTER_API_KEY, AKR_MODEL, AKR_FAKE_FIXTURES (Modul mit export fixtures), AKR_COST_LIMITS (JSON, USD je Anwendung)`;
+Umgebung, auch aus .env: AKR_DB (Standard data/akr.db), AKR_LLM (fake, openrouter oder claude-code, Standard fake),
+OPENROUTER_API_KEY, AKR_MODEL, AKR_CLAUDE_BIN, AKR_FAKE_FIXTURES (Modul mit export fixtures), AKR_COST_LIMITS (JSON, USD je Anwendung)`;
 
 const CostLimitsSchema = z.record(z.string(), z.number().nonnegative());
 
