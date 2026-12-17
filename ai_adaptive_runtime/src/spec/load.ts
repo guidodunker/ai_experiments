@@ -16,7 +16,10 @@ export function parseSpec(source: string): Spec {
     throw new SpecError(`Spezifikation ist kein gültiges YAML: ${(error as Error).message}`);
   }
   const parsed = SpecSourceSchema.safeParse(data);
-  if (!parsed.success) throw new SpecError(`Spezifikation ungültig:\n${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) {
+    const details = parsed.error.issues.map((issue) => `${issue.path.join('.') || '(Wurzel)'}: ${issue.message}`);
+    throw new SpecError(`Spezifikation ungültig:\n${z.prettifyError(parsed.error)}`, details);
+  }
   const raw = parsed.data;
   const errors: string[] = [];
   const attempt = <T>(context: string, build: () => T): T | undefined => {
@@ -118,7 +121,7 @@ export function parseSpec(source: string): Spec {
     };
   }
 
-  if (errors.length > 0) throw new SpecError(`Spezifikation ${raw.application} ${raw.version} ungültig:\n- ${errors.join('\n- ')}`);
+  if (errors.length > 0) throw new SpecError(`Spezifikation ${raw.application} ${raw.version} ungültig:\n- ${errors.join('\n- ')}`, errors);
   return { application: raw.application, version: raw.version, source, raw, entities, rules, operations, invariants, policies, scenarios, hashes: elementHashes(raw) };
 }
 

@@ -1,7 +1,11 @@
 export class SpecError extends Error {
-  constructor(message: string) {
+  /** Einzelfehler; ohne Angabe nur die Meldung selbst. */
+  readonly details: string[];
+
+  constructor(message: string, details?: string[]) {
     super(message);
     this.name = 'SpecError';
+    this.details = details ?? [message];
   }
 }
 
