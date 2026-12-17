@@ -1,6 +1,6 @@
 import { ExprError } from '../errors.ts';
 import { canonical, isRecord, type Json } from '../json.ts';
-import type { BinaryExpr, CallExpr, Expr } from './ast.ts';
+import { STRING_FUNCTIONS, type BinaryExpr, type CallExpr, type Expr } from './ast.ts';
 
 export interface EntityReader {
   isEntity(name: string): boolean;
@@ -124,6 +124,8 @@ function call(expr: CallExpr, env: Env): Json {
     if (!Number.isInteger(digits) || digits < 0) throw new ExprError('round: Stellen müssen eine ganze Zahl ≥ 0 sein');
     return roundTo(asNumber(evaluate(value, env), 'round'), digits);
   }
+  const arity = STRING_FUNCTIONS.get(expr.fn);
+  if (arity !== undefined) return stringCall(expr, arity, env);
   const [listExpr, lambda] = expr.args;
   if (!listExpr || expr.args.length > 2) throw new ExprError(`${expr.fn} erwartet eine Liste und ein Lambda`);
   const list = evaluate(listExpr, env);
@@ -143,6 +145,33 @@ function call(expr: CallExpr, env: Env): Json {
       return list.some((item) => asBoolean(apply(item), 'any'));
   }
   throw new ExprError(`Unbekannte Funktion ${expr.fn}`);
+}
+
+function stringCall(expr: CallExpr, arity: number, env: Env): Json {
+  if (expr.args.length !== arity) throw new ExprError(`${expr.fn} erwartet ${arity} Argument${arity === 1 ? '' : 'e'}`);
+  const [text, part] = expr.args.map((arg) => asString(evaluate(arg, env), expr.fn)) as [string, string];
+  switch (expr.fn) {
+    case 'lower':
+      return text.toLowerCase();
+    case 'upper':
+      return text.toUpperCase();
+    case 'trim':
+      return text.trim();
+    case 'length':
+      return text.length;
+    case 'contains':
+      return text.includes(part);
+    case 'startsWith':
+      return text.startsWith(part);
+    case 'endsWith':
+      return text.endsWith(part);
+  }
+  throw new ExprError(`Unbekannte Funktion ${expr.fn}`);
+}
+
+function asString(value: Json, context: string): string {
+  if (typeof value !== 'string') throw new ExprError(`${context}: Zeichenkette erwartet, erhalten ${describe(value)}`);
+  return value;
 }
 
 function asNumber(value: Json, context: string): number {

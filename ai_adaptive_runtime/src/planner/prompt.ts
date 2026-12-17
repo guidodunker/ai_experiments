@@ -26,6 +26,7 @@ const EXPRESSIONS = [
   "- Zugriff: a.feld, Entitaet['id'], liste[0]; Feldzugriff auf null ist ein Fehler",
   '- Operatoren: + - * / == != < <= > >= and or not, if b then x else y',
   '- Funktionen: sum(liste, x => ...), count(liste), count(liste, x => ...), all(liste, x => ...), any(liste, x => ...), round(zahl, stellen)',
+  '- Zeichenketten: lower(text), upper(text), trim(text), length(text), contains(text, teil), startsWith(text, anfang), endsWith(text, ende); null statt Text ist ein Fehler, optionale Felder also vorher mit != null prüfen (and und or werten kurzgeschlossen aus)',
   "- Zeichenketten-Konstanten in einfachen Anführungszeichen, z. B. \"'DONE'\"",
 ].join('\n');
 

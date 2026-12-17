@@ -18,7 +18,17 @@ export type Expr =
 export type CallExpr = Extract<Expr, { kind: 'call' }>;
 export type BinaryExpr = Extract<Expr, { kind: 'binary' }>;
 
-export const FUNCTIONS: ReadonlySet<string> = new Set(['sum', 'count', 'all', 'any', 'round']);
+export const STRING_FUNCTIONS: ReadonlyMap<string, number> = new Map([
+  ['lower', 1],
+  ['upper', 1],
+  ['trim', 1],
+  ['length', 1],
+  ['contains', 2],
+  ['startsWith', 2],
+  ['endsWith', 2],
+]);
+
+export const FUNCTIONS: ReadonlySet<string> = new Set(['sum', 'count', 'all', 'any', 'round', ...STRING_FUNCTIONS.keys()]);
 
 export function children(expr: Expr): Expr[] {
   switch (expr.kind) {

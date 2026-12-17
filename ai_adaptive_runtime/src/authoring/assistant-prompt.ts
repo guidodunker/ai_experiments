@@ -127,6 +127,7 @@ Ausdruckssprache (Invarianten und expect):
 - Ein Entitätsname steht für die Liste aller Entitäten dieses Typs, Entitaet['id'] für eine einzelne.
 - a.feld, + - * /, == != < <= > >=, and, or, not, if b then x else y
 - sum(liste, x => ...), count(liste), count(liste, x => ...), all(liste, x => ...), any(liste, x => ...), round(zahl, stellen)
+- lower(text), upper(text), trim(text), length(text), contains(text, teil), startsWith(text, anfang), endsWith(text, ende); null statt Text ist ein Fehler, optionale Felder also vorher mit != null prüfen
 - == vergleicht Zahlen mit einer Toleranz von 1e-9.
 - In YAML stehen Ausdrücke in doppelten Anführungszeichen, Zeichenketten darin in einfachen.
 

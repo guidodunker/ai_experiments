@@ -56,6 +56,28 @@ test('Rundung kaufmännisch', () => {
   assert.equal(roundTo(2.675, 2), 2.68);
 });
 
+test('Zeichenketten: Groß- und Kleinschreibung, Länge, Teilzeichenketten', () => {
+  assert.equal(run("lower('Momo und Ich')"), 'momo und ich');
+  assert.equal(run("upper('Momo')"), 'MOMO');
+  assert.equal(run("trim('  Momo ')"), 'Momo');
+  assert.equal(run("length('Momo')"), 4);
+  assert.equal(run("contains(lower(x.title), lower('MO'))", { x: { title: 'Momo' } }), true);
+  assert.equal(run("contains('Momo', 'x')"), false);
+  assert.equal(run("contains('Momo', '')"), true);
+  assert.equal(run("startsWith('Momo', 'Mo')"), true);
+  assert.equal(run("endsWith('Momo', 'Mo')"), false);
+  assert.equal(run("x.text != null and contains(x.text, 'a')", { x: { text: null } }), false);
+  assert.equal(run("count(Item, i => startsWith(i.id, 'i'))"), 2);
+});
+
+test('Zeichenkettenfunktionen: falsche Argumente', () => {
+  assert.throws(() => run('lower(x.text)', { x: { text: null } }), /lower: Zeichenkette erwartet, erhalten null/);
+  assert.throws(() => run("contains('a')"), /contains erwartet 2 Argumente/);
+  assert.throws(() => run("upper('a', 'b')"), /upper erwartet 1 Argument/);
+  assert.throws(() => run("contains('a', 1)"), /contains: Zeichenkette erwartet, erhalten number 1/);
+  assert.throws(() => run('length(l)', { l: [1] }), /length: Zeichenkette erwartet, erhalten Liste/);
+});
+
 test('Fehler', () => {
   assert.throws(() => run('x.a', { x: null }), /Feldzugriff \.a auf null/);
   assert.throws(() => run('1 / 0'), /Division durch 0/);
