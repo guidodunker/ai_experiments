@@ -311,6 +311,17 @@ button.link {
   padding-left: 18px;
 }
 
+.path-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.error-text {
+  color: var(--bad);
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;

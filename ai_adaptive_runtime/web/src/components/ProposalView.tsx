@@ -2,8 +2,9 @@ import { yaml } from '@codemirror/lang-yaml';
 import { MergeView } from '@codemirror/merge';
 import { EditorState } from '@codemirror/state';
 import { basicSetup, EditorView } from 'codemirror';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Proposal } from '../state.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
 
 interface ProposalViewProps {
   proposal: Proposal;
@@ -25,9 +26,11 @@ export function ProposalView({ proposal, onAccept, onDiscard }: ProposalViewProp
     return () => merge.destroy();
   }, [proposal]);
 
+  const [confirming, setConfirming] = useState(false);
   const { check } = proposal;
   const accept = () => {
-    if (check.valid || window.confirm('Der Vorschlag ist ungültig. Trotzdem übernehmen?')) onAccept();
+    if (check.valid) onAccept();
+    else setConfirming(true);
   };
 
   return (
@@ -56,6 +59,17 @@ export function ProposalView({ proposal, onAccept, onDiscard }: ProposalViewProp
         <span>Vorschlag</span>
       </div>
       <div className="editor-host" ref={host} />
+      {confirming && (
+        <ConfirmDialog
+          text="Der Vorschlag ist ungültig. Trotzdem übernehmen?"
+          confirmLabel="Übernehmen"
+          onConfirm={() => {
+            setConfirming(false);
+            onAccept();
+          }}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }
