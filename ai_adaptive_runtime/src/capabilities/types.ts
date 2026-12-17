@@ -11,6 +11,8 @@ export interface StepInfo {
   assigns?: string;
   reads: string[];
   writes: string[];
+  /** Entitäten, die der Schritt über den Suchindex liest; der Plan hängt dann auch von ihren Suchfeldern ab. */
+  searches?: string[];
   nested?: { steps: Step[]; binds: string };
 }
 

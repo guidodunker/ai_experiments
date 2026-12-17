@@ -5,6 +5,7 @@ export interface PlanFootprint {
   reads: ReadonlySet<string>;
   writes: ReadonlySet<string>;
   entityRefs: ReadonlySet<string>;
+  searches?: ReadonlySet<string>;
 }
 
 /**
@@ -16,6 +17,7 @@ export function computeDependencies(spec: Spec, plan: Plan, footprint: PlanFootp
   const written = withEmbedded(spec, new Set(footprint.writes));
   const ids = new Set<string>([`operation:${plan.operation}`, ...plan.implements]);
   for (const entity of touched) ids.add(`entity:${entity}`);
+  for (const entity of footprint.searches ?? []) ids.add(`search:${entity}`);
   for (const rule of Object.values(spec.rules)) {
     if (rule.appliesTo.some((entity) => written.has(entity))) ids.add(`rule:${rule.name}`);
   }

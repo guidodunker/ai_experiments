@@ -62,6 +62,9 @@ policies:
   LendBook: { roles: [LIBRARIAN] }
   ReturnBook: { roles: [LIBRARIAN] }
 
+search:
+  Book: [title]
+
 scenarios:
   LendAvailableBook:
     given:
@@ -121,6 +124,7 @@ Format der Spezifikation (YAML):
   given: Entität mit einer Liste von Datensätzen, jeder mit id
   when: { operation, as: ROLLE, input: { ... } }
   then: für Ablehnungen { rejected: true, unchanged: true }, optional error: FEHLERCODE; sonst { expect: [Ausdrücke] }. Das Ergebnis der Operation steht im Ausdruck unter result.
+- search (optional): Entität mit einer Liste ihrer String-Felder, die eine Textsuche über einen Index durchsucht, z. B. Book: [title, text]. Die Suche findet Teilzeichenketten ohne Beachtung von Groß- und Kleinschreibung in einem der Felder. Sucht eine Operation Text in vielen Datensätzen, die Felder hier eintragen.
 
 Ausdruckssprache (Invarianten und expect):
 - Literale 12, 4.5, 'Text', true, false, null, Listen [a, b], Objekte { feld: ausdruck }

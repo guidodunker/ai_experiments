@@ -81,7 +81,9 @@ scenarios:
 
 Szenarien mit Erfolg prüfen das Ergebnis über Ausdrücke: `then: { expect: ["Product['p1'].stock == 0", "count(Order) == 1"] }`; das Ergebnis der Operation steht dort unter `result`. Szenarien sind formal, damit keine KI über die Korrektheit eines Plans urteilt (§12).
 
-Element-IDs: `entity:<Name>`, `rule:<Name>`, `operation:<Name>`, `invariant:<Name>`, `policy:<Name>`, `scenario:<Name>`. Der Hash eines Elements ist SHA-256 über seine kanonisch serialisierte Definition.
+Optional `search: { Book: [title, text] }`: String-Felder nicht eingebetteter Entitäten, die die Capability `search` über einen Trigramm-Index durchsucht.
+
+Element-IDs: `entity:<Name>`, `rule:<Name>`, `operation:<Name>`, `invariant:<Name>`, `policy:<Name>`, `scenario:<Name>`, `search:<Name>`. Der Hash eines Elements ist SHA-256 über seine kanonisch serialisierte Definition.
 
 Typen: `String`, `Integer`, `Decimal(n)`, `Boolean`, `UUID` (nichtleere ID-Zeichenkette), `enum [...]`, `ref <Entität>`, `<Entität>[]` für eingebettete Listen, Suffix `?` für optionale Felder. `Decimal(n)` wird beim Schreiben auf n Nachkommastellen gerundet; `==` vergleicht Zahlen mit einer Toleranz von 1e-9.
 
@@ -115,6 +117,7 @@ Ein Plan ist ein JSON-Objekt:
 |---|---|
 | `load {entity, id, as}` | Entität lesen, `null`, wenn sie fehlt |
 | `query {entity, where, as}` | Liste der Entitäten, die `where` erfüllen |
+| `search {entity, term, as}` | Liste der Entitäten, deren Suchfelder `term` ohne Beachtung von Groß- und Kleinschreibung enthalten, sortiert nach `id` |
 | `let {name, expr}` | neuen Namen binden |
 | `set {name, expr}` | gebundenen Namen überschreiben |
 | `append {name, expr}` | Element an eine gebundene Liste anhängen |
@@ -138,11 +141,14 @@ Eine SQLite-Datei mit den Tabellen:
 | Tabelle | Inhalt |
 |---|---|
 | `entities` | `app`, `type`, `id`, `data` (JSON), `version` |
+| `search_index` | `app`, `type`, `trigram`, `id`: je Entität die Trigramme ihrer Suchfelder, klein geschrieben |
 | `spec_versions` | `app`, `version`, YAML, Element-Hashes, `active` |
 | `plans` | `id`, `app`, `operation`, `spec_version`, IR (JSON), `status`, Abhängigkeiten mit Hashes, Prüfbericht |
 | `issues` | Specification Issues je Operation |
 | `outbox` | emittierte Events |
 | `audit` | Audit-Einträge |
+
+`create` und `update` pflegen den Suchindex in derselben Transaktion. Beim Aktivieren einer Version baut die Runtime ihn für Entitäten mit geänderten Suchfeldern neu auf und entfernt ihn für Entitäten ohne Suchfelder. Eine Suche zählt die Trigramme des Begriffs im Index, holt die Kandidaten über die zwei seltensten und prüft jeden Kandidaten auf den ganzen Begriff. Begriffe unter drei Zeichen durchsuchen alle Entitäten des Typs.
 
 Fachliche Daten liegen nur in `entities`. Löschen von `plans` verliert keine fachlichen Daten (AK-12, AK-13). Anwendungen sind über `app` getrennt (AK-18).
 
@@ -175,7 +181,8 @@ Die Runtime ermittelt die Abhängigkeiten deterministisch:
 - `entity:<Name>` für jede gelesene oder geschriebene Entität (statische Analyse der Schritte und Ausdrücke),
 - `rule:<Name>` für jede Regel in `implements`,
 - `rule:<Name>` für jede Regel, deren `appliesTo` eine geschriebene Entität enthält; das fängt Regeln ab, die die KI benutzt, aber nicht deklariert (ADR-05),
-- `scenario:<Name>` für jedes Szenario der Operation.
+- `scenario:<Name>` für jedes Szenario der Operation,
+- `search:<Name>` für jede Entität, die der Plan mit `search` liest.
 
 Zu jeder Abhängigkeit speichert der Plan den Element-Hash. Invarianten und Policies sind keine Abhängigkeiten: Die Runtime prüft sie bei jeder Ausführung gegen die aktive Version.
 
@@ -208,6 +215,8 @@ Ein übernommener Plan wird als neue Planversion mit derselben IR für die neue 
 5. Alle Invarianten der Anwendung auswerten.
 6. Commit, bei `dryRun` oder Fehler Rollback.
 7. Audit-Eintrag schreiben, auch bei Ablehnung.
+
+Ein Plan ohne Schritt mit Nebenwirkung (`create`, `update`, `emit`, auch verschachtelt) läuft lesend: mit `BEGIN` statt `BEGIN IMMEDIATE` und ohne Invariantenprüfung, weil er nichts ändert. Er sieht einen konsistenten Stand und blockiert keine anderen Ausführungen; im Audit stehen die Invarianten auf `SKIPPED`.
 
 Schreibzugriffe laufen über `BEGIN IMMEDIATE` seriell; jede Ausführung ist an genau eine Spec-Version gebunden (§9.2, AK-22). Unter der Schreibsperre prüft die Runtime erneut, dass Spec-Version und Plan noch aktiv sind; ein anderer Prozess kann sie zwischen Nachschlagen und Sperre geändert haben.
 

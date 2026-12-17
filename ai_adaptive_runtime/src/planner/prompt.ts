@@ -48,6 +48,7 @@ export function buildPlanningRequest(spec: Spec, operationName: string, registry
     `## Entitäten (id ist implizit)\n${stringify(spec.raw.entities)}`,
     `## Regeln\n${Object.keys(spec.raw.rules).length === 0 ? 'keine' : stringify(spec.raw.rules)}`,
     `## Invarianten (prüft die Runtime vor jedem Commit)\n${Object.keys(spec.raw.invariants).length === 0 ? 'keine' : stringify(spec.raw.invariants)}`,
+    `## Durchsuchbare Felder (Capability search)\n${Object.keys(spec.search).length === 0 ? 'keine' : stringify(spec.search)}`,
     `## Capabilities\n${catalog}`,
     `## Ausdruckssprache\n${EXPRESSIONS}`,
   ];

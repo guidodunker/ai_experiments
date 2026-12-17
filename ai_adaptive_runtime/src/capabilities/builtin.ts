@@ -77,6 +77,27 @@ const query: Capability<{ entity: string; where: string; as: string }> = {
   },
 };
 
+const search: Capability<{ entity: string; term: string; as: string }> = {
+  name: 'search',
+  version: 1,
+  sideEffects: false,
+  description:
+    'Bindet unter "as" die Liste aller Entitäten, deren durchsuchbare Felder (Abschnitt search der Spezifikation) den Text "term" enthalten, ohne Beachtung von Groß- und Kleinschreibung, sortiert nach id. Nutzt einen Index; für Textsuche statt query mit contains verwenden.',
+  example: { search: { entity: 'Item', term: 'input.term', as: 'hits' } },
+  args: z.strictObject({ entity: EntityName, term: Source, as: VariableName }),
+  analyze: (a) => ({ expressions: [a.term], binds: a.as, reads: [a.entity], writes: [], searches: [a.entity] }),
+  check: (a, spec) => {
+    const errors = rootEntity(spec, a.entity);
+    if (errors.length === 0 && !spec.search[a.entity]) errors.push(`${a.entity} hat keine durchsuchbaren Felder (Abschnitt search)`);
+    return errors;
+  },
+  execute: (a, ctx) => {
+    const term = ctx.evaluate(a.term);
+    if (typeof term !== 'string') throw new ExecutionError('search: term muss eine Zeichenkette sein');
+    ctx.scope.define(a.as, ctx.entities.search(a.entity, term));
+  },
+};
+
 const letStep: Capability<{ name: string; expr: string }> = {
   name: 'let',
   version: 1,
@@ -213,4 +234,4 @@ const returnStep: Capability<{ expr: string }> = {
   execute: (a, ctx) => ctx.setResult(ctx.evaluate(a.expr)),
 };
 
-export const BUILTIN: AnyCapability[] = [load, query, letStep, setStep, append, assertStep, foreach, create, update, emit, returnStep];
+export const BUILTIN: AnyCapability[] = [load, query, search, letStep, setStep, append, assertStep, foreach, create, update, emit, returnStep];

@@ -7,7 +7,7 @@ test('die eingebauten Capabilities haben Vertrag und gültiges Beispiel', () => 
   const registry = builtinCapabilities();
   assert.deepEqual(
     registry.list().map((capability) => capability.name),
-    ['load', 'query', 'let', 'set', 'append', 'assert', 'foreach', 'create', 'update', 'emit', 'return'],
+    ['load', 'query', 'search', 'let', 'set', 'append', 'assert', 'foreach', 'create', 'update', 'emit', 'return'],
   );
   for (const capability of registry.list()) {
     const [name, args] = stepParts(capability.example as Record<string, unknown>);

@@ -69,6 +69,8 @@ export interface Spec {
   invariants: Record<string, InvariantDef>;
   policies: Record<string, PolicyDef>;
   scenarios: Record<string, ScenarioDef>;
+  /** Entität → Felder, die die Capability search über den Trigramm-Index durchsucht. */
+  search: Record<string, string[]>;
   /** Element-ID (`entity:Order`, `rule:Preisberechnung`, …) → SHA-256 der kanonischen Definition. */
   hashes: Record<string, string>;
 }

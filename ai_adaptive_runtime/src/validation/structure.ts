@@ -12,10 +12,11 @@ export interface StructureResult {
   writes: Set<string>;
   /** Entitäten, die Ausdrücke direkt über ihren Namen ansprechen (`Item['x']`, `count(Item)`). */
   entityRefs: Set<string>;
+  searches: Set<string>;
 }
 
 export function validateStructure(plan: Plan, spec: Spec, operationName: string, registry: CapabilityRegistry): StructureResult {
-  const result: StructureResult = { errors: [], reads: new Set(), writes: new Set(), entityRefs: new Set() };
+  const result: StructureResult = { errors: [], reads: new Set(), writes: new Set(), entityRefs: new Set(), searches: new Set() };
   const { errors } = result;
   const operation = spec.operations[operationName];
   if (!operation) {
@@ -75,6 +76,7 @@ export function validateStructure(plan: Plan, spec: Spec, operationName: string,
       for (const source of info.expressions) checkExpression(source, where, visible);
       for (const entity of info.reads) result.reads.add(entity);
       for (const entity of info.writes) result.writes.add(entity);
+      for (const entity of info.searches ?? []) result.searches.add(entity);
       if (info.assigns !== undefined && !visible.has(info.assigns)) errors.push(`${where}: ${info.assigns} ist nicht gebunden`);
       if (info.binds !== undefined) {
         if (visible.has(info.binds)) errors.push(`${where}: ${info.binds} ist bereits gebunden`);

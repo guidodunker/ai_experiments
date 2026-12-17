@@ -7,6 +7,10 @@ CREATE TABLE IF NOT EXISTS entities (
   app TEXT NOT NULL, type TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, version INTEGER NOT NULL,
   PRIMARY KEY (app, type, id)
 );
+CREATE TABLE IF NOT EXISTS search_index (
+  app TEXT NOT NULL, type TEXT NOT NULL, trigram TEXT NOT NULL, id TEXT NOT NULL,
+  PRIMARY KEY (app, type, trigram, id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS spec_versions (
   app TEXT NOT NULL, version TEXT NOT NULL, source TEXT NOT NULL, hashes TEXT NOT NULL,
   active INTEGER NOT NULL, loaded_at TEXT NOT NULL,

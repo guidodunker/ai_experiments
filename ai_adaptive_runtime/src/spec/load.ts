@@ -121,8 +121,35 @@ export function parseSpec(source: string): Spec {
     };
   }
 
+  for (const [name, fields] of Object.entries(raw.search)) {
+    const entity = entities[name];
+    if (!entity) {
+      errors.push(`search ${name}: Entität unbekannt`);
+      continue;
+    }
+    if (entity.embedded) errors.push(`search ${name}: eingebettete Entitäten sind nicht durchsuchbar`);
+    for (const field of fields) {
+      const def = entity.fields[field];
+      if (!def) errors.push(`search ${name}.${field}: Feld unbekannt`);
+      else if (def.type.kind !== 'string') errors.push(`search ${name}.${field}: nur String-Felder sind durchsuchbar`);
+    }
+  }
+
   if (errors.length > 0) throw new SpecError(`Spezifikation ${raw.application} ${raw.version} ungültig:\n- ${errors.join('\n- ')}`, errors);
-  return { application: raw.application, version: raw.version, source, raw, entities, rules, operations, invariants, policies, scenarios, hashes: elementHashes(raw) };
+  return {
+    application: raw.application,
+    version: raw.version,
+    source,
+    raw,
+    entities,
+    rules,
+    operations,
+    invariants,
+    policies,
+    scenarios,
+    search: raw.search,
+    hashes: elementHashes(raw),
+  };
 }
 
 function parseInput(type: string | Record<string, string>[]): InputDef {
@@ -151,5 +178,6 @@ function elementHashes(raw: SpecSource): Record<string, string> {
   add('invariant', raw.invariants);
   add('policy', raw.policies);
   add('scenario', raw.scenarios);
+  add('search', raw.search);
   return hashes;
 }

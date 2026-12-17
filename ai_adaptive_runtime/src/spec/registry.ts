@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { SpecError } from '../errors.ts';
 import { inTransaction } from '../state/db.ts';
+import { syncSearchIndex } from '../state/search.ts';
 import { incompatibilities } from './compat.ts';
 import { parseSpec } from './load.ts';
 import type { Spec } from './types.ts';
@@ -47,6 +48,7 @@ export class SpecRegistry {
 
   /** Speichert die Version, falls neu, und aktiviert sie; läuft in der Transaktion des Aufrufers. */
   activate(spec: Spec): void {
+    syncSearchIndex(this.#db, spec, this.active(spec.application));
     if (this.source(spec.application, spec.version) === undefined) {
       this.#db
         .prepare('INSERT INTO spec_versions (app, version, source, hashes, active, loaded_at) VALUES (?, ?, ?, ?, 0, ?)')

@@ -4,6 +4,7 @@ import type { EntityReader } from '../expr/evaluate.ts';
 import { canonical, isRecord, type Json } from '../json.ts';
 import type { Spec } from '../spec/types.ts';
 import { normalizeEntity } from './normalize.ts';
+import { indexEntity, searchEntities } from './search.ts';
 
 export interface Change {
   type: string;
@@ -50,6 +51,7 @@ export class EntityStore implements EntityReader {
     this.#db
       .prepare('INSERT INTO entities (app, type, id, data, version) VALUES (?, ?, ?, ?, 1)')
       .run(this.#app, type, id, JSON.stringify(normalized));
+    indexEntity(this.#db, this.#spec, type, id, null, normalized);
     const after = { id, ...normalized };
     this.changes.push({ type, id, before: null, after });
     return after;
@@ -66,9 +68,16 @@ export class EntityStore implements EntityReader {
     this.#db
       .prepare('UPDATE entities SET data = ?, version = version + 1 WHERE app = ? AND type = ? AND id = ?')
       .run(JSON.stringify(normalized), this.#app, type, id);
+    indexEntity(this.#db, this.#spec, type, id, current, normalized);
     const after = { id, ...normalized };
     this.changes.push({ type, id, before, after });
     return after;
+  }
+
+  search(type: string, term: string): Json[] {
+    this.#requireRoot(type);
+    if (!this.#spec.search[type]) throw new ExecutionError(`${type} hat keine durchsuchbaren Felder`);
+    return searchEntities(this.#db, this.#spec, type, term);
   }
 
   snapshot(): string {

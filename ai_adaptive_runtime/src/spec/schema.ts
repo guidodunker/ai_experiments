@@ -37,6 +37,7 @@ export const SpecSourceSchema = z.strictObject({
   invariants: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/, 'Invariantenname in kebab-case erwartet'), z.string()).default({}),
   policies: z.record(TypeName, z.strictObject({ roles: z.array(z.string().min(1)).min(1) })).default({}),
   scenarios: z.record(TypeName, Scenario).default({}),
+  search: z.record(TypeName, z.array(FieldName).min(1)).default({}),
 });
 
 export type SpecSource = z.infer<typeof SpecSourceSchema>;
