@@ -43,3 +43,16 @@ test('check speichert nichts, activate läuft in der Transaktion des Aufrufers',
   }), /Abbruch/);
   assert.equal(specs.activeVersion('OrderManagement'), '1.0');
 });
+
+test('listet gespeicherte Versionen und liefert ihren Text', () => {
+  const specs = new SpecRegistry(openDatabase(':memory:'));
+  specs.load(SPEC_V1);
+  specs.load(SPEC_V1.replace('version: "1.0"', 'version: "1.1"'));
+  assert.deepEqual(specs.versions().map((version) => [version.app, version.version, version.active]), [
+    ['OrderManagement', '1.0', false],
+    ['OrderManagement', '1.1', true],
+  ]);
+  assert.match(specs.versions()[0]!.loadedAt, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(specs.source('OrderManagement', '1.0'), SPEC_V1);
+  assert.equal(specs.source('OrderManagement', '9'), undefined);
+});

@@ -39,3 +39,13 @@ test('Issue Store: anlegen, offene finden, bei geänderter Regel schließen', ()
   assert.equal(store.list().length, 2);
   assert.equal(store.list('Other').length, 0);
 });
+
+test('changedBy ermittelt betroffene Issues, ohne sie zu schließen', () => {
+  const store = new IssueStore(openDatabase(':memory:'));
+  const offer = store.create({
+    app: 'OrderManagement', operation: 'CalculateOffer', specVersion: '1.0', type: 'AMBIGUOUS_SPECIFICATION', reason: 'unklar',
+    dependencies: issueDependencies(v1, 'CalculateOffer'),
+  });
+  assert.deepEqual(store.changedBy(v2).map((issue) => issue.id), [offer.id]);
+  assert.equal(store.open('OrderManagement', 'CalculateOffer')?.status, 'OPEN');
+});

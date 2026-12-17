@@ -86,12 +86,15 @@ export class IssueStore {
     return rows.map(toStoredIssue);
   }
 
+  /** Offene Issues der Anwendung, deren Operation oder Regeln sich in `next` geändert haben. */
+  changedBy(next: Spec): StoredIssue[] {
+    return this.list(next.application, 'OPEN').filter((issue) => Object.entries(issue.dependencies).some(([id, hash]) => next.hashes[id] !== hash));
+  }
+
   /** Schließt die offenen Issues der Anwendung, deren Operation oder Regeln sich in `next` geändert haben. */
   closeChanged(next: Spec): StoredIssue[] {
     const closedAt = new Date().toISOString();
-    const changed = this.list(next.application, 'OPEN').filter((issue) =>
-      Object.entries(issue.dependencies).some(([id, hash]) => next.hashes[id] !== hash),
-    );
+    const changed = this.changedBy(next);
     const update = this.#db.prepare("UPDATE issues SET status = 'CLOSED', closed_at = ? WHERE id = ?");
     for (const issue of changed) update.run(closedAt, issue.id);
     return changed.map((issue) => ({ ...issue, status: 'CLOSED' as const, closedAt }));
