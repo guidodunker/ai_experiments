@@ -44,7 +44,7 @@ async function startServer(options: { llm?: FakeLlm; staticDir?: string } = {}) 
     await new Promise<void>((resolve) => server.close(() => resolve()));
     runtime.close();
   };
-  return { base, call, close };
+  return { base, call, close, runtime };
 }
 
 test('Dateien: auflisten, lesen, speichern, Konflikt, ungültige Pfade', async () => {
@@ -106,6 +106,25 @@ test('Runtime: Versionen, Text einer Version, Vorschau, Aktivieren', async () =>
     assert.deepEqual([preview.status, preview.body.activeVersion, preview.body.errors], [200, '1.0', []]);
     const incompatible = SPEC_V2.replace('version: "2.0"', 'version: "3.0"').replace('    stock: Integer', '');
     assert.equal((await s.call('POST', '/api/activation', { source: incompatible })).status, 400);
+  } finally {
+    await s.close();
+  }
+});
+
+test('Runtime: gespeicherte Pläne einer Anwendung', async () => {
+  const s = await startServer();
+  try {
+    const stored = s.runtime.plans.create({
+      app: 'OrderManagement', operation: 'CreateOrder', specVersion: '1.0', plan: null, status: 'VALIDATED',
+      dependencies: { 'operation:CreateOrder': 'abc' }, report: {}, model: 'fake',
+    });
+    s.runtime.plans.create({
+      app: 'Other', operation: 'X', specVersion: '1', plan: null, status: 'VALIDATED', dependencies: {}, report: {}, model: 'fake',
+    });
+    const plans = (await s.call('GET', '/api/runtime/plans?app=OrderManagement')).body as { id: string; operation: string; dependencies: unknown }[];
+    assert.deepEqual(plans.map((plan) => [plan.id, plan.operation]), [[stored.id, 'CreateOrder']]);
+    assert.deepEqual(plans[0]!.dependencies, { 'operation:CreateOrder': 'abc' });
+    assert.equal((await s.call('GET', '/api/runtime/plans')).status, 400);
   } finally {
     await s.close();
   }

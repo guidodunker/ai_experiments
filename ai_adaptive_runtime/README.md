@@ -57,7 +57,7 @@ npm --prefix web install
 npm run web
 ```
 
-Öffnet den Editor unter `http://localhost:5173`: links der Chat mit der KI, rechts oben die Spezifikation, rechts unten Prüfung und Sandbox-Tests je Operation. Vorschläge der KI erscheinen als Diff und werden erst mit „Übernehmen“ zur aktuellen Fassung. „Testen“ lässt die KI eine Operation planen und prüft den Plan gegen die Szenarien, ohne die Runtime-Datenbank zu berühren; jeder Test ist ein KI-Aufruf. Gespeichert wird als Datei, „In Runtime aktivieren …“ lädt eine gespeicherte, gültige Fassung als neue Version nach einer Vorschau.
+Öffnet den Editor unter `http://localhost:5173`: links der Chat mit der KI, rechts oben die Spezifikation, rechts unten Prüfung und Sandbox-Tests je Operation. Vorschläge der KI erscheinen als Diff und werden erst mit „Übernehmen“ zur aktuellen Fassung. „Testen“ lässt die KI eine Operation planen und prüft den Plan gegen die Szenarien, ohne die Runtime-Datenbank zu berühren; jeder Test ist ein KI-Aufruf. Gespeichert wird als Datei, „In Runtime aktivieren …“ lädt eine gespeicherte, gültige Fassung als neue Version nach einer Vorschau. „Pläne …“ zeigt die gespeicherten Pläne der Runtime je Anwendung mit Status, Spec-Version und dem Plan, den `akr exec` je Operation verwendet (`GET /api/runtime/plans?app=…`).
 
 `npm run web:build` baut das Frontend nach `web/dist`; danach liefert `npm run web:api` Editor und API zusammen unter `http://127.0.0.1:4800` aus.
 

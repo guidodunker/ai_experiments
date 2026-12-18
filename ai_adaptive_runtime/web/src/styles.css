@@ -311,6 +311,37 @@ button.link {
   padding-left: 18px;
 }
 
+.dialog.wide {
+  width: min(1000px, 96vw);
+}
+
+.dialog.wide th {
+  padding: 4px 6px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.dialog.wide pre {
+  max-height: 320px;
+  overflow: auto;
+  background: var(--bg);
+  padding: 6px;
+}
+
+.plan-filter {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.clickable:hover {
+  background: var(--bg);
+}
+
 .path-input {
   width: 100%;
   box-sizing: border-box;

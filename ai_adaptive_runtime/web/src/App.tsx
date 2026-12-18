@@ -4,6 +4,7 @@ import { ActivationDialog } from './components/ActivationDialog.tsx';
 import { Chat } from './components/Chat.tsx';
 import { ConfirmDialog } from './components/ConfirmDialog.tsx';
 import { OpenDialog } from './components/OpenDialog.tsx';
+import { PlansDialog } from './components/PlansDialog.tsx';
 import { ProposalView } from './components/ProposalView.tsx';
 import { ResultsPanel } from './components/ResultsPanel.tsx';
 import { SaveDialog } from './components/SaveDialog.tsx';
@@ -15,7 +16,7 @@ const CHECK_DELAY_MS = 400;
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [dialog, setDialog] = useState<'open' | 'activate' | null>(null);
+  const [dialog, setDialog] = useState<'open' | 'activate' | 'plans' | null>(null);
   const [discarding, setDiscarding] = useState<(() => void) | null>(null);
   const [saving, setSaving] = useState<{ path: string; conflict: string | null; currentHash: string | null } | null>(null);
   const [draft, setDraft] = useState('');
@@ -121,6 +122,7 @@ export function App() {
         onSave={() => (state.doc.path === null ? saveAs() : void save(state.doc.path, state.doc.savedHash))}
         onSaveAs={saveAs}
         onActivate={() => setDialog('activate')}
+        onPlans={() => setDialog('plans')}
       />
       {state.notice && (
         <div className={`notice ${state.notice.kind}`}>
@@ -160,6 +162,7 @@ export function App() {
       </main>
       {dialog === 'open' && <OpenDialog onClose={() => setDialog(null)} onOpenFile={openFile} onOpenRuntime={openRuntime} onError={fail} />}
       {dialog === 'activate' && <ActivationDialog source={state.doc.source} onClose={() => setDialog(null)} />}
+      {dialog === 'plans' && <PlansDialog application={state.check?.application ?? null} onClose={() => setDialog(null)} />}
       {discarding && (
         <ConfirmDialog
           text="Ungespeicherte Änderungen verwerfen?"

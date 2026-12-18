@@ -3,6 +3,7 @@ import type { AssistantReply, ChatMessage } from '../../src/authoring/assistant.
 import type { CheckResult } from '../../src/authoring/check.ts';
 import type { SpecFile, SpecFileInfo } from '../../src/authoring/files.ts';
 import type { SandboxResult } from '../../src/authoring/sandbox.ts';
+import type { StoredPlan } from '../../src/plans/store.ts';
 import type { SpecVersionInfo } from '../../src/spec/registry.ts';
 
 export class ApiError extends Error {
@@ -36,6 +37,7 @@ export const api = {
   runtimeSpecs: () => request<SpecVersionInfo[]>('GET', '/api/runtime/specs'),
   runtimeSource: (app: string, version: string) =>
     request<{ app: string; version: string; source: string }>('GET', `/api/runtime/specs/source?${query({ app, version })}`),
+  runtimePlans: (app: string) => request<StoredPlan[]>('GET', `/api/runtime/plans?${query({ app })}`),
   check: (source: string) => request<CheckResult>('POST', '/api/check', { source }),
   chat: (messages: ChatMessage[], source: string) => request<AssistantReply>('POST', '/api/chat', { messages, source }),
   test: (source: string, operation: string) => request<SandboxResult>('POST', '/api/sandbox/test', { source, operation }),

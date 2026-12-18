@@ -84,6 +84,8 @@ async function route(deps: EditorDeps, method: string, url: URL, request: Incomi
       if (source === undefined) throw new NotFoundError(`${app} ${version} ist in der Runtime nicht gespeichert`);
       return { app, version, source };
     }
+    case 'GET /api/runtime/plans':
+      return deps.runtime.plans.list(query(url, 'app'));
     case 'POST /api/check':
       return checkSpec(input(SourceBody, await readJson(request)).source);
     case 'POST /api/chat': {

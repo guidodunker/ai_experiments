@@ -7,9 +7,10 @@ interface ToolbarProps {
   onSave: () => void;
   onSaveAs: () => void;
   onActivate: () => void;
+  onPlans: () => void;
 }
 
-export function Toolbar({ path, dirty, canActivate, onNew, onOpen, onSave, onSaveAs, onActivate }: ToolbarProps) {
+export function Toolbar({ path, dirty, canActivate, onNew, onOpen, onSave, onSaveAs, onActivate, onPlans }: ToolbarProps) {
   return (
     <header className="toolbar">
       <strong>AKR Spec-Editor</strong>
@@ -23,6 +24,9 @@ export function Toolbar({ path, dirty, canActivate, onNew, onOpen, onSave, onSav
         title={canActivate ? 'Vorschau und Aktivierung in der Runtime' : 'Nur für gespeicherte, gültige Spezifikationen ohne offenen Vorschlag'}
       >
         In Runtime aktivieren …
+      </button>
+      <button onClick={onPlans} title="Gespeicherte Pläne der Runtime">
+        Pläne …
       </button>
       <span className="grow" />
       <span className="file">
