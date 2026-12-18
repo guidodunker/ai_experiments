@@ -34,10 +34,14 @@ export function ActivationDialog({ source, onClose }: ActivationDialogProps) {
         {preview === null && error === null && <p className="muted">Vorschau wird berechnet …</p>}
         {preview && !result && (
           <>
-            <p>
-              {preview.application} {preview.version}
-              {preview.activeVersion ? ` ersetzt die aktive Version ${preview.activeVersion}.` : ' wird die erste aktive Version.'}
-            </p>
+            {preview.errors.length > 0 ? (
+              <p>{preview.application ? `${preview.application} ${preview.version}` : 'Die Spec'} kann nicht aktiviert werden:</p>
+            ) : (
+              <p>
+                {preview.application} {preview.version}
+                {preview.activeVersion ? ` ersetzt die aktive Version ${preview.activeVersion}.` : ' wird die erste aktive Version.'}
+              </p>
+            )}
             {preview.alreadyActive && <p className="muted">Diese Version ist bereits aktiv; Aktivieren ändert nichts.</p>}
             {preview.errors.map((message, index) => (
               <pre key={index} className="bad">
