@@ -42,6 +42,12 @@ npm run akr -- audit <ausführungs-id>
 npm run akr -- stats
 ```
 
+In Windows PowerShell 5.1 kommen die Optionen über `npm` nicht bei der CLI an: PowerShell verschluckt beim Aufruf von `npm.ps1` das `--`, npm hält `--app`, `--as` und `--input` dann für eigene Einstellungen. Dort `npm.cmd` statt `npm` aufrufen und die Anführungszeichen im JSON mit `\` maskieren:
+
+```powershell
+npm.cmd run akr -- exec CreateOrder --as CUSTOMER --input '{\"customerId\":\"c1\",\"positions\":[{\"productId\":\"p1\",\"quantity\":12}]}'
+```
+
 `AKR_DB` setzt die Datenbankdatei (Standard `data/akr.db`), `AKR_COST_LIMITS` das Kostenlimit je Anwendung in USD als JSON, z. B. `{"OrderManagement": 0.5}`. Ist es erreicht, plant die Runtime nicht mehr; gespeicherte Pläne laufen weiter.
 
 ## Spec-Editor
